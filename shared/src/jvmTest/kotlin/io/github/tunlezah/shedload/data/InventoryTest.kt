@@ -338,6 +338,21 @@ class InventoryTest {
         assertEquals(listOf(ItemAction.Added), actions(id))
     }
 
+    @Test
+    fun searchReadsEveryItemAndTheBoxesAroundItButNotTheBin() = runBlocking {
+        val shed = place("Right side shed")
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(shed)))
+        inventory.addItem(shed, "Rake")
+        inventory.addItem(tub, "Nails")
+        val lost = assertNotNull(inventory.addItem(tub, "Tacks"))
+        inventory.removeItems(listOf(lost))
+        suspend fun places() = inventory.items.first().associate { it.name to it.box.path }
+        assertEquals(mapOf("Rake" to "Right side shed", "Nails" to "Box N1 in Right side shed"), places())
+
+        inventory.move(emptyList(), listOf(tub), place("Garage"))
+        assertEquals("Box N1 in Garage", places()["Nails"])
+    }
+
     // The bin
 
     @Test

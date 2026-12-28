@@ -13,6 +13,7 @@ import io.github.tunlezah.shedload.Screen
 import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxName
 import io.github.tunlezah.shedload.data.BoxSummary
+import io.github.tunlezah.shedload.data.FoundItem
 import io.github.tunlezah.shedload.data.HistoryEntry
 import io.github.tunlezah.shedload.data.ItemAction
 import io.github.tunlezah.shedload.data.ItemRow
@@ -64,12 +65,15 @@ class ScreenPictures {
             draw("$name-$variant", dark, fontScale, sideways, content)
 
         val messages = SnackbarHostState()
-        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}) }
-        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}) }
+        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}, {}) }
+        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}, {}) }
         draw("home-message") {
-            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {})
+            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {}, {})
             LaunchedEffect(Unit) { messages.showSnackbar("2 items moved out of N1", "Undo") }
         }
+        draw("find") { FindScreen(found, "drill", {}, messages, {}, {}) }
+        draw("find-nothing") { FindScreen(found, "rake", {}, messages, {}, {}) }
+        draw("find-start") { FindScreen(found, "", {}, messages, {}, {}) }
         draw("box") { Box(items, rows) }
         draw("box-empty") { Box(emptyList(), emptyList()) }
         draw("shed") { Box(items.take(2), rows.take(1), shed, boxes.take(2)) }
@@ -116,6 +120,12 @@ class ScreenPictures {
         ItemSummary("b", "Drill battery", 2, "each", "", "", null),
         ItemSummary("c", "Countersunk wood screw", 3, "box", "", "8G x 32 mm", null),
         ItemSummary("d", "Safety glasses", 1, "pair", "", "", null),
+    )
+    private val found = listOf(
+        FoundItem("a", "Cordless drill", "screwdriver; driver", photos[2].fileName, boxes[0]),
+        FoundItem("b", "Drill battery", "", null, boxes[3]),
+        FoundItem("c", "Drill press", "", null, boxes[2]),
+        FoundItem("d", "Masonry bits", "drill bits; concrete", null, boxes[1]),
     )
     private val rows = photos.mapIndexed { i, photo -> PhotoRow(i + 1L, 1, null, photo.fileName, i, photo.takenAt) }
     private val item = ItemRow(

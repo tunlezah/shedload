@@ -12,7 +12,7 @@ The app is built in six stages, and each one has to pass its test before the nex
 | --- | --- |
 | 1. Scan proof | Live scans of N1 and N2 passed on a phone. 32 of the 34 payloads are still unchecked |
 | 2. Boxes and items | Built, with boxes inside boxes. Not passed until it has been tried on a phone |
-| 3. Find | Not started |
+| 3. Find | Built ahead of stage 2's check. Not passed until it has been tried on a phone |
 | 4. Spreadsheet | Not started |
 | 5. AI handoff | Not started |
 | 6. Finish | Not started |

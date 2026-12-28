@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.LONGEST_NAME
+import io.github.tunlezah.shedload.data.hasEveryWord
 
 /**
  * Picks a box or place by name, for when there is no sticker to scan.
@@ -89,7 +90,5 @@ fun ChooseBoxScreen(
 }
 
 /** Every word has to be somewhere in the box's code or name, or in the names of what it is in. */
-private fun BoxSummary.matches(typed: String): Boolean {
-    val names = (listOf(label) + inside).flatMap { listOf(it.code.orEmpty(), it.name) }
-    return typed.split(' ').all { word -> names.any { it.contains(word, ignoreCase = true) } }
-}
+private fun BoxSummary.matches(typed: String) =
+    hasEveryWord(typed, (listOf(label) + inside).flatMap { listOf(it.code.orEmpty(), it.name) })

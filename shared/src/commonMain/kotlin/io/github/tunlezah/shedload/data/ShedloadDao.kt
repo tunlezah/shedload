@@ -12,6 +12,9 @@ private const val COVER = """
         (SELECT fileName FROM photo WHERE photo.boxId = box.id ORDER BY position, photo.id LIMIT 1)
     )"""
 
+private const val ITEM_PHOTO =
+    "(SELECT fileName FROM photo WHERE photo.itemId = item.id ORDER BY position, photo.id LIMIT 1)"
+
 @Dao
 interface ShedloadDao {
     // Boxes
@@ -75,12 +78,16 @@ interface ShedloadDao {
     @Query(
         """
         SELECT id, name, quantity, unit, brandModel, sizeSpec,
-            (SELECT fileName FROM photo WHERE photo.itemId = item.id ORDER BY position, photo.id LIMIT 1) AS photoFile
+            $ITEM_PHOTO AS photoFile
         FROM item WHERE boxId = :boxId AND removedAt IS NULL
         ORDER BY addedAt DESC, rowid DESC
         """,
     )
     fun itemsIn(boxId: Long): Flow<List<ItemSummary>>
+
+    /** Every item that isn't in the bin. */
+    @Query("SELECT id, boxId, name, searchWords, $ITEM_PHOTO AS photoFile FROM item WHERE removedAt IS NULL")
+    fun itemWords(): Flow<List<ItemWords>>
 
     @Query("SELECT * FROM item WHERE id = :id")
     fun item(id: String): Flow<ItemRow?>

@@ -139,7 +139,7 @@ private fun ChooseKeptIn(boxes: List<BoxSummary>, onChoose: (KeptIn) -> Unit, on
 
 private fun KeptIn.describe(boxes: List<BoxSummary>) = when (this) {
     KeptIn.Nothing -> "Not in another box"
-    is KeptIn.Box -> boxes.find { it.id == id }?.let { box -> (listOf(box.label) + box.inside).joinToString(" in ") { it.title } }.orEmpty()
+    is KeptIn.Box -> boxes.find { it.id == id }?.path.orEmpty()
     is KeptIn.NewPlace -> "$name, a new place"
 }
 

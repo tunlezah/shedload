@@ -139,7 +139,13 @@ fun MainButton(
 }
 
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun QuietButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) {
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
@@ -147,7 +153,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier = modifier.heightIn(min = SmallestTarget),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
     ) {
-        ButtonLabel(text, icon = null, MaterialTheme.typography.titleMedium)
+        ButtonLabel(text, icon, MaterialTheme.typography.titleMedium)
     }
 }
 
