@@ -70,6 +70,11 @@ class CameraXScanCamera : ScanCamera {
         LaunchedEffect(lifecycleOwner, size, rotation) {
             if (size.width == 0 || size.height == 0) return@LaunchedEffect
             val analysisThread = Executors.newSingleThreadExecutor()
+            val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(wideScreen)
+                .setTargetRotation(rotation)
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
             var provider: ProcessCameraProvider? = null
             try {
                 val mainThread = ContextCompat.getMainExecutor(context)
@@ -80,11 +85,6 @@ class CameraXScanCamera : ScanCamera {
                 preview.setSurfaceProvider { surfaceRequest = it }
 
                 val reader = ZxingCodeReader()
-                val analysis = ImageAnalysis.Builder()
-                    .setResolutionSelector(wideScreen)
-                    .setTargetRotation(rotation)
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
                 analysis.setAnalyzer(analysisThread) { image ->
                     val frame = image.use(reader::read)
                     mainThread.execute { currentOnFrame(frame) }
@@ -110,6 +110,7 @@ class CameraXScanCamera : ScanCamera {
                 currentOnFailure()
             } finally {
                 camera = null
+                analysis.clearAnalyzer()
                 provider?.unbindAll()
                 analysisThread.shutdown()
             }
