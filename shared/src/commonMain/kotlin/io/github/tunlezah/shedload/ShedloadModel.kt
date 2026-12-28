@@ -1,94 +1,278 @@
 package io.github.tunlezah.shedload
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.tunlezah.shedload.data.BoxLookup
+import io.github.tunlezah.shedload.data.Inventory
+import io.github.tunlezah.shedload.data.ItemDetails
+import io.github.tunlezah.shedload.data.PhotoOwner
+import io.github.tunlezah.shedload.data.StickerLink
+import io.github.tunlezah.shedload.photos.IncomingPhoto
+import io.github.tunlezah.shedload.photos.StoredPhoto
 import io.github.tunlezah.shedload.scan.ScanDecider
 import io.github.tunlezah.shedload.scan.ScanDecision
 import io.github.tunlezah.shedload.scan.ScanFrame
 import io.github.tunlezah.shedload.sticker.ScannedCode
-import kotlin.time.TimeSource
+import io.github.tunlezah.shedload.sticker.StickerReader
+import io.github.tunlezah.shedload.ui.count
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import okio.ByteString.Companion.decodeHex
 
-/** A code that was read or typed. Stage 2 replaces this with a box from the database. */
-data class Reading(val printedCode: String, val sticker: ScannedCode?)
-
-sealed interface Screen {
-    data object Home : Screen
-    data object Scan : Screen
-    data class Sticker(val reading: Reading) : Screen
+/** Something only the person can answer before a scan can go on. */
+sealed interface ScanQuestion {
+    data class UnknownCode(val sticker: ScannedCode.Other) : ScanQuestion
+    data class CodeTaken(val boxId: Long, val code: String) : ScanQuestion
 }
 
-class ShedloadModel(private val clock: TimeSource = TimeSource.Monotonic) : ViewModel() {
-    val backStack = mutableStateListOf<Screen>(Screen.Home)
-
-    /** This session only, newest first. */
-    val readings = mutableStateListOf<Reading>()
+/** What the screens do. Runs on the main thread, and hands every save to [Shedload.scope]. */
+class ShedloadModel(
+    private val app: Shedload,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    val navigator = Navigator()
+    val messages = SnackbarHostState()
 
     var decision by mutableStateOf(ScanDecision.Nothing)
         private set
-
-    /** A code that isn't an Inabox sticker, waiting for its printed code or to be turned down. */
-    var unknownCode by mutableStateOf<ScannedCode.Other?>(null)
+    var question by mutableStateOf<ScanQuestion?>(null)
         private set
 
-    private val started = clock.markNow()
+    /** Photos on their way to storage. A new box waits for them, so that none is left out. */
+    var savingPhotos by mutableIntStateOf(0)
+        private set
+
+    private var links by mutableStateOf(emptyMap<String, StickerLink>())
     private val decider = ScanDecider()
+    private val started = app.time.markNow()
     private var lastOpened: ScannedCode? = null
+    private var lookUp: Job? = null
 
-    fun startScan() {
-        decider.start(holding = lastOpened?.id)
-        decision = ScanDecision.Nothing
-        unknownCode = null
-        if (backStack.last() is Screen.Sticker) backStack.removeLast()
-        if (backStack.last() != Screen.Scan) backStack.add(Screen.Scan)
+    init {
+        viewModelScope.launch {
+            app.inventory.stickers.collect { all -> links = all.associateBy { it.stickerId } }
+        }
+        app.scope.launch { runCatching { app.inventory.tidy() }.onFailure { it.printStackTrace() } }
     }
 
-    /** Returns true if this frame found a sticker, so the phone should vibrate. */
-    fun onFrame(frame: ScanFrame): Boolean {
-        if (backStack.last() != Screen.Scan || unknownCode != null) return false
-        decision = decider.onFrame(frame, started.elapsedNow().inWholeMilliseconds)
-        val found = decision.open ?: return false
+    // Scanning
+
+    fun startScan(moving: Moving? = null) {
+        stopScan()
+        // Move on from a box page, so that scanning box after box doesn't build up a pile of them.
+        if (moving == null && navigator.current is Screen.Box) navigator.back()
+        navigator.open(Screen.Scan(moving))
+    }
+
+    fun onFrame(frame: ScanFrame) {
+        val scan = navigator.current as? Screen.Scan ?: return
+        if (question != null || lookUp?.isActive == true) return
+        // The box the items are leaving is usually right there. It can't be where they are going.
+        decision = decider.onFrame(frame, started.elapsedNow().inWholeMilliseconds) { sticker ->
+            scan.moving != null && links[sticker.hex]?.boxId == scan.moving.fromBox
+        }
+        val found = decision.open ?: return
+        app.buzzer.buzz()
         choose(found)
-        return true
     }
 
-    /** Opens a code, or asks for its printed code if it has never been seen before. */
+    /** The code to show for a sticker, or null if nobody has typed one yet. */
+    fun nameOf(code: ScannedCode): String? =
+        links[code.id.hex]?.boxCode ?: (code as? ScannedCode.Inabox)?.printedCode
+
     fun choose(code: ScannedCode) {
         lastOpened = code
-        val known = readings.firstOrNull { it.sticker?.id == code.id }
-        when {
-            known != null -> open(known)
-            code is ScannedCode.Inabox -> open(Reading(code.printedCode, code))
-            code is ScannedCode.Other -> unknownCode = code
+        val known = links[code.id.hex]
+        if (known != null) arrive(known.boxId) else lookUp(code) { find(code) }
+    }
+
+    /** Gives a code from another brand its printed code. */
+    fun useUnknownCode(printedCode: String) {
+        val code = (question as? ScanQuestion.UnknownCode)?.sticker ?: return
+        question = null
+        lookUp(code, printedCode) { find(code, printedCode) }
+    }
+
+    fun openTaken() {
+        val taken = question as? ScanQuestion.CodeTaken ?: return
+        question = null
+        arrive(taken.boxId)
+    }
+
+    fun openTyped(printedCode: String) = lookUp(sticker = null, printedCode) { find(printedCode) }
+
+    fun keepScanning() = stopScan()
+
+    private fun stopScan() {
+        decider.start(holding = lastOpened?.id)
+        decision = ScanDecision.Nothing
+        question = null
+    }
+
+    private fun lookUp(
+        sticker: ScannedCode?,
+        printedCode: String? = (sticker as? ScannedCode.Inabox)?.printedCode,
+        find: suspend Inventory.() -> BoxLookup,
+    ) {
+        if (lookUp?.isActive == true) return
+        val from = navigator.current
+        lookUp = save(find) { result ->
+            // The person may have pressed Back in the meantime.
+            if (navigator.current != from) return@save
+            when (result) {
+                is BoxLookup.Found -> arrive(result.boxId)
+                is BoxLookup.CodeTaken -> question = ScanQuestion.CodeTaken(result.boxId, result.code)
+                BoxLookup.New -> if (printedCode != null) {
+                    go(Screen.NewBox(printedCode, sticker?.payload?.hex(), (from as? Screen.Scan)?.moving))
+                } else if (sticker is ScannedCode.Other) {
+                    question = ScanQuestion.UnknownCode(sticker)
+                }
+            }
         }
     }
 
-    fun useUnknownCode(printedCode: String) {
-        val code = unknownCode ?: return
-        unknownCode = null
-        open(Reading(printedCode, code))
+    /** Opens the box, and puts the items being moved into it first. */
+    private fun arrive(boxId: Long) {
+        val moving = (navigator.current as? Screen.Scan)?.moving
+        go(Screen.Box(boxId))
+        if (moving != null) move(moving, boxId)
     }
 
-    fun keepScanning() {
-        unknownCode = null
-        decider.start(holding = lastOpened?.id)
+    /** The new page takes the camera's place, so Back never lands on a scan that reopens it. */
+    private fun go(screen: Screen) {
+        if (navigator.current is Screen.Scan) navigator.replace(screen) else navigator.open(screen)
     }
 
-    fun openTyped(printedCode: String) {
-        open(readings.firstOrNull { it.printedCode == printedCode } ?: Reading(printedCode, sticker = null))
+    // Boxes
+
+    fun openBox(id: Long) {
+        navigator.open(Screen.Box(id))
     }
 
-    fun open(reading: Reading) {
-        readings.remove(reading)
-        readings.add(0, reading)
-        // The sticker page replaces the camera, so Back never lands on a scan that reopens it.
-        if (backStack.last() == Screen.Scan) backStack.removeLast()
-        backStack.add(Screen.Sticker(reading))
+    fun opened(boxId: Long) = save({ opened(boxId) })
+
+    fun createBox(form: Screen.NewBox, name: String, location: String) = save({
+        createBox(
+            code = form.code,
+            name = name,
+            location = location,
+            sticker = form.sticker?.let { StickerReader.read(it.decodeHex().toByteArray()) },
+            photos = form.photos,
+        )
+    }) { boxId ->
+        // A double tap gets here twice. The first one has already left the form.
+        if ((navigator.current as? Screen.NewBox)?.code != form.code) return@save
+        if (boxId == null) {
+            say("Box ${form.code} already exists")
+        } else {
+            navigator.replace(Screen.Box(boxId))
+            form.moving?.let { move(it, boxId) }
+        }
     }
 
-    fun back() {
-        if (backStack.size > 1) backStack.removeLast()
+    /** Leaves the form, and the photos taken for a box that will never exist. */
+    fun abandon(form: Screen.NewBox) {
+        navigator.back()
+        discard(form.photos)
+    }
+
+    private fun discard(photos: List<StoredPhoto>) {
+        app.scope.launch { app.photos.delete(photos.map { it.fileName }) }
+    }
+
+    fun saveBox(id: Long, name: String, location: String, notes: String) {
+        save({ updateBox(id, name, location, notes) }) { navigator.leave(Screen.EditBox(id)) }
+    }
+
+    fun deleteBox(id: Long, code: String) = save({ deleteBox(id) }) { deleted ->
+        if (deleted) {
+            navigator.close { it == Screen.Box(id) || it == Screen.EditBox(id) || (it as? Screen.TakePhotos)?.owner == PhotoOwner.Box(id) }
+            say("Box $code deleted")
+        } else {
+            say("Box $code isn’t empty, so it can’t be deleted")
+        }
+    }
+
+    // Items
+
+    fun addItem(boxId: Long, name: String) = save({ addItem(boxId, name) })
+
+    fun saveItem(id: String, details: ItemDetails) = save({ editItem(id, details) }) { navigator.leave(Screen.EditItem(id)) }
+
+    fun removeItems(ids: List<String>) = save({ removeItems(ids) }) {
+        navigator.close { it is Screen.Item && it.id in ids }
+        say("${count(ids.size, "item")} removed", "Undo") { save({ restoreItems(ids) }) }
+    }
+
+    fun restoreItem(id: String, name: String, boxCode: String) = save({ restoreItems(listOf(id)) }) {
+        say("$name is back in $boxCode")
+    }
+
+    private fun move(moving: Moving, toBox: Long) = save({ moveItems(moving.items, toBox) }) { move ->
+        if (move == null) {
+            say("Already in this box")
+        } else {
+            say("${count(move.count, "item")} moved out of ${moving.fromCode}", "Undo") { save({ undo(move) }) }
+        }
+    }
+
+    // Photos
+
+    /** @param onSaved gets null for a photo that couldn't be saved */
+    fun addPhotos(owner: PhotoOwner?, photos: List<IncomingPhoto>, onSaved: (StoredPhoto?) -> Unit) {
+        val done = Channel<StoredPhoto?>(Channel.UNLIMITED)
+        savingPhotos++
+        // Undispatched, so that photos taken one after another also queue up in that order.
+        app.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runCatching { app.addPhotos(photos, owner) { done.trySend(it) } }.onFailure {
+                it.printStackTrace()
+                done.trySend(null)
+            }
+            done.close()
+        }
+        viewModelScope.launch {
+            for (stored in done) {
+                if (stored != null && owner == null && !navigator.addToNewBox(stored)) discard(listOf(stored))
+                onSaved(stored)
+            }
+            savingPhotos--
+        }
+    }
+
+    fun deletePhoto(id: Long, isLast: Boolean): Job {
+        val page = navigator.current
+        return save({ deletePhoto(id) }) { if (isLast) navigator.leave(page) }
+    }
+
+    fun setCover(boxId: Long, photoId: Long) = save({ setCover(boxId, photoId) }) { say("This is the box’s cover now") }
+
+    /** Runs [work] to its end even if the person leaves, then [after] if the app is still open. */
+    private fun <T> save(work: suspend Inventory.() -> T, after: (T) -> Unit = {}): Job = viewModelScope.launch {
+        app.scope.async { runCatching { app.inventory.work() } }.await().onSuccess(after).onFailure {
+            it.printStackTrace()
+            say("That couldn’t be saved. Check that the phone has free space.")
+        }
+    }
+
+    private fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
+        viewModelScope.launch {
+            // The newest message matters most, and its Undo has to be the one on screen.
+            messages.currentSnackbarData?.dismiss()
+            val duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long
+            if (messages.showSnackbar(text, action, duration = duration) == SnackbarResult.ActionPerformed) onAction()
+        }
     }
 }

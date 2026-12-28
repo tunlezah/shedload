@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,14 +22,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.tunlezah.shedload.Reading
+import io.github.tunlezah.shedload.data.BoxSummary
 
-/** Stands in for Find until stage 3. */
+/** Lists the boxes, last opened first. Search joins it in stage 3. */
 @Composable
-fun HomeScreen(readings: List<Reading>, onScan: () -> Unit, onTyped: (String) -> Unit, onOpen: (Reading) -> Unit) {
+fun HomeScreen(
+    boxes: List<BoxSummary>?,
+    binCount: Int,
+    messages: SnackbarHostState,
+    onScan: () -> Unit,
+    onTyped: (String) -> Unit,
+    onOpen: (BoxSummary) -> Unit,
+    onBin: () -> Unit,
+) {
     var typing by rememberSaveable { mutableStateOf(false) }
 
     Surface(Modifier.fillMaxSize()) {
@@ -40,33 +46,29 @@ fun HomeScreen(readings: List<Reading>, onScan: () -> Unit, onTyped: (String) ->
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text(
-                        "Shedload",
-                        style = MaterialTheme.typography.displaySmall,
-                        maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(maxFontSize = MaterialTheme.typography.displaySmall.fontSize),
-                        modifier = Modifier.semantics { heading() },
-                    )
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        PageTitle("Shedload", Modifier.weight(1f))
+                        if (binCount > 0) RoundButton(Icons.Bin, "Bin, ${count(binCount, "item")}", onBin)
+                    }
                 }
-                item {
-                    Text(
-                        if (readings.isEmpty()) {
-                            "Scan an Inabox sticker to check that the camera reads it. Boxes and items come in the next stage."
-                        } else {
-                            "Read since the app opened: ${readings.size}"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (boxes?.isEmpty() == true) {
+                    item {
+                        Text(
+                            "Scan the sticker on a box to start filling it.",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                items(readings, key = { it.sticker?.id?.hex ?: it.printedCode }) { ReadingRow(it) { onOpen(it) } }
+                items(boxes.orEmpty(), key = { it.id }) { BoxCard(it, { onOpen(it) }, Modifier.animateItem()) }
             }
+            Messages(messages)
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 Arrangement.spacedBy(12.dp),
             ) {
                 QuietButton("Type a code", { typing = true }, Modifier.fillMaxWidth())
-                MainButton("Scan", onScan, Modifier.fillMaxWidth(), Icons.Scan)
+                MainButton("Scan a box", onScan, Modifier.fillMaxWidth(), Icons.Scan)
             }
         }
     }
@@ -83,19 +85,28 @@ fun HomeScreen(readings: List<Reading>, onScan: () -> Unit, onTyped: (String) ->
 }
 
 @Composable
-private fun ReadingRow(reading: Reading, onClick: () -> Unit) {
+private fun BoxCard(box: BoxSummary, onClick: () -> Unit, modifier: Modifier) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().heightIn(min = SmallestTarget),
+        modifier = modifier.fillMaxWidth().heightIn(min = SmallestTarget),
     ) {
         Row(Modifier.padding(12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            CodeTile(reading.printedCode)
-            Text(
-                reading.sticker?.let { "Sticker ID ${it.id.hex.take(8)}…" } ?: "Typed, not scanned",
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            CodeAnd(box.code, Modifier.weight(1f)) {
+                if (box.name.isNotEmpty()) Text(box.name, style = MaterialTheme.typography.titleLarge)
+                box.location?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    count(box.itemCount, "item"),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            box.coverFile?.let { Thumbnail(it, side = 72.dp) }
         }
     }
 }
+
+fun count(number: Int, thing: String) = if (number == 1) "1 $thing" else "$number ${thing}s"

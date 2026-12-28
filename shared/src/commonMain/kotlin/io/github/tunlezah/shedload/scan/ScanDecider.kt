@@ -48,9 +48,14 @@ class ScanDecider {
         heldLastSeen = null
     }
 
-    /** [now] is in milliseconds from any fixed point, and never goes backwards. */
-    fun onFrame(frame: ScanFrame, now: Long): ScanDecision {
-        val inFrame = frame.codes.groupBy({ StickerReader.read(it.bytes) }, { it.corners })
+    /**
+     * [now] is in milliseconds from any fixed point, and never goes backwards. Stickers that
+     * [ignore] picks out count as not there at all.
+     */
+    fun onFrame(frame: ScanFrame, now: Long, ignore: (StickerId) -> Boolean = { false }): ScanDecision {
+        val inFrame = frame.codes
+            .groupBy({ StickerReader.read(it.bytes) }, { it.corners })
+            .filterKeys { !ignore(it.id) }
         for ((code, corners) in inFrame) {
             val entry = seen.getOrPut(code.id) { Seen(code, since = now) }
             entry.last = now

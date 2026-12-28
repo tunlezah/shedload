@@ -1,21 +1,31 @@
 package io.github.tunlezah.shedload.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,16 +60,59 @@ fun CodeTile(code: String?, modifier: Modifier = Modifier, side: Dp = 56.dp, sty
     ) {
         // Grows with large text and long codes instead of cutting them off.
         Box(Modifier.defaultMinSize(side, side).padding(horizontal = side / 7, vertical = 4.dp), Alignment.Center) {
-            Text(code ?: "?", style = style, fontWeight = FontWeight.ExtraBold, softWrap = false)
+            Text(
+                code ?: "?",
+                style = style,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(maxFontSize = style.fontSize),
+            )
         }
     }
 }
 
+private const val LONGEST_SHORT_CODE = 4
+
+/** Puts a box's code beside [text], or above it if a long code would leave the text no room. */
+@Composable
+fun CodeAnd(
+    code: String,
+    modifier: Modifier = Modifier,
+    side: Dp = 56.dp,
+    style: TextStyle = MaterialTheme.typography.titleLarge,
+    text: @Composable ColumnScope.() -> Unit,
+) {
+    if (code.length <= LONGEST_SHORT_CODE) {
+        Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            CodeTile(code, side = side, style = style)
+            Column(Modifier.weight(1f), content = text)
+        }
+    } else {
+        Column(modifier, Arrangement.spacedBy(8.dp)) {
+            CodeTile(code, side = side, style = style)
+            Column(content = text)
+        }
+    }
+}
+
+/** Says what just happened, above the buttons so that it never covers them. */
+@Composable
+fun Messages(state: SnackbarHostState) = SnackbarHost(state) { data ->
+    Snackbar(data, shape = MaterialTheme.shapes.medium)
+}
+
 /** The one accent-coloured action on a screen. */
 @Composable
-fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+fun MainButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         shapes = ButtonDefaults.shapes(),
         modifier = modifier.heightIn(min = MainButtonHeight),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
@@ -67,14 +122,47 @@ fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     FilledTonalButton(
         onClick = onClick,
+        enabled = enabled,
         shapes = ButtonDefaults.shapes(),
         modifier = modifier.heightIn(min = SmallestTarget),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
     ) {
         ButtonLabel(text, icon = null, MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalIconButton(onClick, modifier.size(SmallestTarget)) { Icon(icon, contentDescription = label) }
+}
+
+/** Back on the left, and anything else a page needs on the right. */
+@Composable
+fun TopRow(onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        RoundButton(Icons.Back, "Back", onBack)
+        Spacer(Modifier.weight(1f))
+        actions()
+    }
+}
+
+@Composable
+fun PageTitle(text: String, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.displaySmall
+    // A single word must shrink at large text sizes, because it can't wrap.
+    if (' ' in text) {
+        Text(text, modifier.semantics { heading() }, style = style)
+    } else {
+        Text(
+            text,
+            modifier.semantics { heading() },
+            style = style,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(maxFontSize = style.fontSize),
+        )
     }
 }
 

@@ -1,37 +1,17 @@
 package io.github.tunlezah.shedload.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +49,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.tunlezah.shedload.Moving
+import io.github.tunlezah.shedload.ScanQuestion
 import io.github.tunlezah.shedload.platform.CameraStatus
 import io.github.tunlezah.shedload.platform.ScanCamera
 import io.github.tunlezah.shedload.scan.FramePoint
@@ -80,17 +61,22 @@ import io.github.tunlezah.shedload.scan.centre
 import io.github.tunlezah.shedload.scan.stickerAt
 import io.github.tunlezah.shedload.sticker.ScannedCode
 
-/** @param nameOf the printed code to show for a sticker, or null if nobody has typed one yet */
+/**
+ * @param moving what the scanned box will receive, or null when just opening a box
+ * @param nameOf the printed code to show for a sticker, or null if nobody has typed one yet
+ */
 @Composable
 fun ScanScreen(
     camera: ScanCamera,
     decision: ScanDecision,
-    unknownCode: ScannedCode.Other?,
+    question: ScanQuestion?,
+    moving: Moving?,
     nameOf: (ScannedCode) -> String?,
     onFrame: (ScanFrame) -> Unit,
     onChoose: (ScannedCode) -> Unit,
     onTyped: (String) -> Unit,
     onUseUnknown: (String) -> Unit,
+    onOpenTaken: () -> Unit,
     onKeepScanning: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -109,66 +95,52 @@ fun ScanScreen(
         }
     }
 
-    val picture: @Composable (Modifier) -> Unit = { modifier ->
-        Box(modifier) {
+    CameraLayout(
+        onBack = onBack,
+        torch = { if (live && hasTorch) TorchButton(torchOn) { torchOn = it } },
+        picture = {
             if (live) {
                 LiveView(camera, torchOn, { hasTorch = it }, decision, nameOf, onFrame, { failed = true }, onChoose)
             }
-            Row(
-                Modifier
-                    .windowInsetsPadding(barsAndCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                Arrangement.SpaceBetween,
-            ) {
-                FilledTonalIconButton(onBack, Modifier.size(SmallestTarget)) {
-                    Icon(Icons.Back, contentDescription = "Back")
-                }
-                if (live && hasTorch) TorchButton(torchOn) { torchOn = it }
-            }
+        },
+        overPicture = {
             // Over the picture, not in the panel: see SteadyText.
             if (live && decision.choices.isNotEmpty()) {
                 Choices(decision.choices, nameOf, onChoose, Modifier.align(Alignment.BottomStart).padding(vertical = 16.dp))
             }
+        },
+    ) {
+        if (moving != null) {
+            Text(
+                "Moving ${count(moving.items.size, "item")} out of ${moving.fromCode}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-    }
-    val panel: @Composable (Modifier, Shape) -> Unit = { modifier, shape ->
-        Surface(modifier, shape) {
-            Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(barsAndCutout.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(20.dp),
-                Arrangement.spacedBy(16.dp),
-            ) {
-                if (live) {
-                    SteadyText(scanMessage(decision.choices.size), scanMessages)
-                } else {
-                    Text(problemMessage(access.status), style = MaterialTheme.typography.titleLarge)
-                }
-                if (access.status == CameraStatus.NotAllowed) {
-                    MainButton("Allow the camera", access::askOrOpenSettings, Modifier.fillMaxWidth())
-                }
-                QuietButton("Type the code instead", { typing = true }, Modifier.fillMaxWidth())
-            }
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        if (maxWidth > maxHeight) {
-            Row {
-                picture(Modifier.weight(1f).fillMaxHeight())
-                panel(Modifier.width(320.dp).fillMaxHeight(), RoundedCornerShape(topStart = 36.dp, bottomStart = 36.dp))
-            }
+        if (live) {
+            val looking = if (moving == null) LOOKING else LOOKING_FOR_NEW_BOX
+            SteadyText(scanMessage(looking, decision.choices.size), listOf(looking, SEVERAL, STILL_THERE))
         } else {
-            Column {
-                picture(Modifier.weight(1f).fillMaxWidth())
-                panel(Modifier.fillMaxWidth(), RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp))
-            }
+            Text(problemMessage(access.status), style = MaterialTheme.typography.titleLarge)
         }
+        if (access.status == CameraStatus.NotAllowed) {
+            MainButton("Allow the camera", access::askOrOpenSettings, Modifier.fillMaxWidth())
+        }
+        QuietButton("Type the code instead", { typing = true }, Modifier.fillMaxWidth())
     }
 
-    if (unknownCode != null) {
-        UnknownCodeDialog(unknownCode, onUseUnknown, onKeepScanning)
+    if (question is ScanQuestion.UnknownCode) {
+        UnknownCodeDialog(question.sticker, onUseUnknown, onKeepScanning)
+    } else if (question is ScanQuestion.CodeTaken) {
+        ConfirmDialog(
+            title = "Another sticker is already ${question.code}",
+            text = "Box ${question.code} uses a different sticker, and two boxes can’t share a code. " +
+                "Two packs of the same type hold the same codes, so use a sticker with another code for this box.",
+            confirm = if (moving == null) "Open box ${question.code}" else "Move them to ${question.code}",
+            dismiss = "Keep scanning",
+            onConfirm = onOpenTaken,
+            onDismiss = onKeepScanning,
+        )
     } else if (typing) {
         TypeCodeDialog(
             onCode = {
@@ -180,10 +152,6 @@ fun ScanScreen(
     }
 }
 
-// Not safeDrawing, which includes the keyboard and would resize the picture while typing a code.
-private val barsAndCutout: WindowInsets
-    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-
 private fun problemMessage(status: CameraStatus) = when (status) {
     CameraStatus.Missing -> "This phone’s camera can’t be used for scanning"
     CameraStatus.NotAllowed -> "Shedload needs the camera to read stickers. Pictures stay on this phone."
@@ -191,12 +159,12 @@ private fun problemMessage(status: CameraStatus) = when (status) {
 }
 
 private const val LOOKING = "Point the camera at a sticker"
+private const val LOOKING_FOR_NEW_BOX = "Point the camera at the box they are going into"
 private const val SEVERAL = "More than one sticker. Tap the one you want."
 private const val STILL_THERE = "Still in view. Tap to open it again."
-private val scanMessages = listOf(LOOKING, SEVERAL, STILL_THERE)
 
-private fun scanMessage(choices: Int) = when (choices) {
-    0 -> LOOKING
+private fun scanMessage(looking: String, choices: Int) = when (choices) {
+    0 -> looking
     1 -> STILL_THERE
     else -> SEVERAL
 }
@@ -219,22 +187,6 @@ private fun SteadyText(text: String, all: List<String>) {
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun TorchButton(on: Boolean, onChange: (Boolean) -> Unit) {
-    FilledTonalIconToggleButton(
-        checked = on,
-        onCheckedChange = onChange,
-        modifier = Modifier.size(SmallestTarget),
-        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            checkedContainerColor = Color.White,
-            checkedContentColor = Color.Black,
-        ),
-    ) {
-        Icon(Icons.Torch, contentDescription = "Torch")
     }
 }
 

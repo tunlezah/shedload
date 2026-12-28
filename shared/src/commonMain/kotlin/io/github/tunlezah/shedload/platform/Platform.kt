@@ -2,10 +2,9 @@ package io.github.tunlezah.shedload.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.scan.ScanFrame
-
-/** Everything shared code needs from the phone. Each phone supplies its own. */
-class Platform(val camera: ScanCamera, val buzzer: Buzzer)
+import kotlinx.coroutines.flow.Flow
 
 /** Camera and QR scanner together, because frames shouldn't leave phone-specific code. */
 interface ScanCamera {
@@ -37,6 +36,27 @@ interface CameraAccess {
 
 enum class CameraStatus { Allowed, NotAllowed, Missing }
 
+/** Where new photos come from. */
+interface PhotoInput {
+    /**
+     * Shows the live picture and takes a photo each time [shutter] emits. Reports it on the main
+     * thread, or null if it couldn't be taken. Uses the access from [ScanCamera.rememberAccess].
+     */
+    @Composable
+    fun Viewfinder(
+        shutter: Flow<Unit>,
+        torchOn: Boolean,
+        onTorchAvailable: (Boolean) -> Unit,
+        onPhoto: (IncomingPhoto?) -> Unit,
+        onFailure: () -> Unit,
+        modifier: Modifier,
+    )
+
+    /** Returns what opens the phone's own photo picker, or null if there isn't one. */
+    @Composable
+    fun rememberPicker(onPicked: (List<IncomingPhoto>) -> Unit): (() -> Unit)?
+}
+
 fun interface Buzzer {
-    fun stickerFound()
+    fun buzz()
 }

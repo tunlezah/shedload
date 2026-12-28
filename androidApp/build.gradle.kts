@@ -15,9 +15,21 @@ android {
         applicationId = "io.github.tunlezah.shedload"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The signing key lives in GitHub's secrets, never in this repository. Without it a build is
+    // signed with a throwaway key, and Android won't install that over an earlier build.
+    val keyFile = providers.environmentVariable("SHEDLOAD_KEY_FILE").orNull
+    if (keyFile != null) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(keyFile)
+            storePassword = providers.environmentVariable("SHEDLOAD_KEY_PASSWORD").get()
+            keyAlias = "shedload"
+            keyPassword = storePassword
+        }
     }
 
     testOptions {

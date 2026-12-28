@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 kotlin {
@@ -16,6 +19,11 @@ kotlin {
             }
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
+    }
+
+    compilerOptions {
+        // Room finds its database this way.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
     // Not a product: runs the shared tests and draws screens without a phone.
@@ -40,6 +48,11 @@ kotlin {
             implementation(libs.lifecycle.runtime.compose)
             implementation(libs.navigation3.ui)
             implementation(libs.coroutines.core)
+            implementation(libs.serialization.json)
+            implementation(libs.datetime)
+            implementation(libs.room.runtime)
+            implementation(libs.sqlite.bundled)
+            implementation(libs.coil.compose)
             api(libs.okio)
         }
         commonTest.dependencies {
@@ -55,6 +68,17 @@ kotlin {
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.ui.test)
+            implementation(libs.coroutines.test)
         }
     }
+}
+
+tasks.withType<Test>().configureEach { maxParallelForks = 2 }
+
+room3 {
+    schemaDirectory("$projectDir/schemas")
+}
+
+dependencies {
+    listOf("kspAndroid", "kspJvm", "kspIosArm64", "kspIosSimulatorArm64").forEach { add(it, libs.room.compiler) }
 }

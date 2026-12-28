@@ -28,7 +28,7 @@ class AppTest {
     @Test
     fun startsAndOpensTheCamera() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            tap("Scan")
+            tap("Scan a box")
             assertNotNull("the scan screen", find("Point the camera at a sticker"))
             Thread.sleep(CAMERA_START_MS)
             assertNull("the camera failed", device.findObject(By.textStartsWith("The camera didn")))
@@ -37,13 +37,13 @@ class AppTest {
     }
 
     @Test
-    fun opensATypedCode() {
+    fun aTypedCodeOpensTheNewBoxForm() {
         ActivityScenario.launch(MainActivity::class.java).use {
             tap("Type a code")
             val field = checkNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS))
             field.text = "n2"
             tap("Open")
-            assertNotNull(find("Typed, not scanned yet"))
+            assertNotNull(find("New box"))
         }
     }
 
