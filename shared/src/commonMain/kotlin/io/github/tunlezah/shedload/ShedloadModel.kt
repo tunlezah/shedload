@@ -60,6 +60,7 @@ class ShedloadModel(
     private val started = app.time.markNow()
     private var lastOpened: ScannedCode? = null
     private var lookUp: Job? = null
+    private var tapped: Pair<String, Job>? = null
 
     init {
         viewModelScope.launch {
@@ -164,22 +165,24 @@ class ShedloadModel(
 
     fun opened(boxId: Long) = save({ opened(boxId) })
 
-    fun createBox(form: Screen.NewBox, name: String, location: String) = save({
-        createBox(
-            code = form.code,
-            name = name,
-            location = location,
-            sticker = form.sticker?.let { StickerReader.read(it.decodeHex().toByteArray()) },
-            photos = form.photos,
-        )
-    }) { boxId ->
-        // A double tap gets here twice. The first one has already left the form.
-        if ((navigator.current as? Screen.NewBox)?.code != form.code) return@save
-        if (boxId == null) {
-            say("Box ${form.code} already exists")
-        } else {
-            navigator.replace(Screen.Box(boxId))
-            form.moving?.let { move(it, boxId) }
+    fun createBox(form: Screen.NewBox, name: String, location: String) = once("make ${form.code}") {
+        save({
+            createBox(
+                code = form.code,
+                name = name,
+                location = location,
+                sticker = form.sticker?.let { StickerReader.read(it.decodeHex().toByteArray()) },
+                photos = form.photos,
+            )
+        }) { boxId ->
+            // The form can still be tapped while it fades away, after the box was made.
+            if ((navigator.current as? Screen.NewBox)?.code != form.code) return@save
+            if (boxId == null) {
+                say("Box ${form.code} already exists")
+            } else {
+                navigator.replace(Screen.Box(boxId))
+                form.moving?.let { move(it, boxId) }
+            }
         }
     }
 
@@ -197,12 +200,14 @@ class ShedloadModel(
         save({ updateBox(id, name, location, notes) }) { navigator.leave(Screen.EditBox(id)) }
     }
 
-    fun deleteBox(id: Long, code: String) = save({ deleteBox(id) }) { deleted ->
-        if (deleted) {
-            navigator.close { it == Screen.Box(id) || it == Screen.EditBox(id) || (it as? Screen.TakePhotos)?.owner == PhotoOwner.Box(id) }
-            say("Box $code deleted")
-        } else {
-            say("Box $code isn’t empty, so it can’t be deleted")
+    fun deleteBox(id: Long, code: String) = once("delete $id") {
+        save({ deleteBox(id) }) { deleted ->
+            if (deleted) {
+                navigator.close { it == Screen.Box(id) || it == Screen.EditBox(id) || (it as? Screen.TakePhotos)?.owner == PhotoOwner.Box(id) }
+                say("Box $code deleted")
+            } else if (navigator.current == Screen.EditBox(id)) {
+                say("Box $code isn’t empty, so it can’t be deleted")
+            }
         }
     }
 
@@ -265,6 +270,12 @@ class ShedloadModel(
             it.printStackTrace()
             say("That couldn’t be saved. Check that the phone has free space.")
         }
+    }
+
+    /** Ignores a second tap while the first is still being saved. */
+    private fun once(what: String, start: () -> Job): Job {
+        tapped?.let { (before, job) -> if (before == what && job.isActive) return job }
+        return start().also { tapped = what to it }
     }
 
     private fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {

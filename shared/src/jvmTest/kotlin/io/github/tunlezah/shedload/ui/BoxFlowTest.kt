@@ -30,6 +30,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
@@ -217,18 +218,29 @@ class BoxFlowTest {
         }
     }
 
+    /** Two saves at once can finish in either order, so this tries many times. */
     @Test
-    fun tappingMakeThisBoxTwiceMakesOneBoxWithoutComplaint() = app.run {
-        tap("Type a code")
-        type("Box code", "N1")
-        tap("Open")
-        see("New box")
-        val form = assertIs<Screen.NewBox>(app.current)
-        val saves = runOnUiThread { List(2) { app.model.createBox(form, "", "") } }
-        waitUntil(timeoutMillis = 5_000) { saves.all { it.isCompleted } }
-        see("Nothing listed yet")
-        assertEquals(0, onAllNodes(hasText("Box N1 already exists")).fetchSemanticsNodes().size)
-        assertEquals(2, app.model.navigator.backStack.size)
+    fun repeatedTapsMakeOrDeleteOneBoxWithoutComplaint() = app.run {
+        see("Scan a box")
+        val model = app.model
+        fun tapThreeTimes(tap: () -> Job) = repeat(2) { late ->
+            val saves = runOnUiThread { List(2 - late) { tap() } }
+            waitUntil(timeoutMillis = 5_000) { saves.all { it.isCompleted } }
+        }
+        repeat(40) { number ->
+            val form = Screen.NewBox("N$number", sticker = null)
+            runOnUiThread { model.navigator.open(form) }
+            tapThreeTimes { model.createBox(form, "", "") }
+            val box = assertIs<Screen.Box>(app.current)
+            assertEquals(null, model.messages.currentSnackbarData?.visuals?.message)
+
+            tapThreeTimes { model.deleteBox(box.id, form.code) }
+            assertEquals(Screen.Home, app.current)
+            waitUntil { model.messages.currentSnackbarData != null }
+            assertEquals("Box N$number deleted", model.messages.currentSnackbarData?.visuals?.message)
+            runOnUiThread { model.messages.currentSnackbarData?.dismiss() }
+            waitUntil { model.messages.currentSnackbarData == null }
+        }
     }
 
     @Test
