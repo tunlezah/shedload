@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.tunlezah.shedload.data.BoxSummary
 
-/** Lists the boxes, last opened first. Search joins it in stage 3. */
+/** Lists the boxes, last opened first. Finding an item has its own page. */
 @Composable
 fun HomeScreen(
     boxes: List<BoxSummary>?,
@@ -37,6 +37,7 @@ fun HomeScreen(
     onTyped: (String) -> Unit,
     onOpen: (BoxSummary) -> Unit,
     onAddPlace: () -> Unit,
+    onFind: () -> Unit,
     onBin: () -> Unit,
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
@@ -74,6 +75,7 @@ fun HomeScreen(
                     QuietButton("Type a code", { typing = true }, Modifier.weight(1f).fillMaxHeight())
                     QuietButton("Add a place", onAddPlace, Modifier.weight(1f).fillMaxHeight())
                 }
+                QuietButton("Find an item", onFind, Modifier.fillMaxWidth(), icon = Icons.Search)
                 MainButton("Scan a box", onScan, Modifier.fillMaxWidth(), Icons.Scan)
             }
         }

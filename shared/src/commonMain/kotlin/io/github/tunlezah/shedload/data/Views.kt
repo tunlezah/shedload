@@ -43,6 +43,9 @@ data class BoxSummary(
     /** Such as "In Grey tool box in Right side shed", or null if it isn't in anything. */
     val where get() = inside.takeIf { it.isNotEmpty() }?.joinToString(" in ", prefix = "In ") { it.title }
 
+    /** Such as "Grey tool box in Right side shed", for what is in this box. */
+    val path get() = (listOf(label) + inside).joinToString(" in ") { it.title }
+
     fun isIn(boxId: Long) = inside.any { it.id == boxId }
     fun isDirectlyIn(boxId: Long) = inside.firstOrNull()?.id == boxId
 }
@@ -85,6 +88,15 @@ data class ItemSummary(
     val unit: String,
     val brandModel: String,
     val sizeSpec: String,
+    val photoFile: String?,
+)
+
+/** What search reads of an item. */
+data class ItemWords(
+    val id: String,
+    val boxId: Long,
+    val name: String,
+    val searchWords: String,
     val photoFile: String?,
 )
 

@@ -28,6 +28,7 @@ import io.github.tunlezah.shedload.ui.BoxScreen
 import io.github.tunlezah.shedload.ui.ChooseBoxScreen
 import io.github.tunlezah.shedload.ui.EditBoxScreen
 import io.github.tunlezah.shedload.ui.EditItemScreen
+import io.github.tunlezah.shedload.ui.FindScreen
 import io.github.tunlezah.shedload.ui.HomeScreen
 import io.github.tunlezah.shedload.ui.ItemScreen
 import io.github.tunlezah.shedload.ui.LocalPhotoMotion
@@ -87,7 +88,21 @@ private fun screens(
             onTyped = model::openTyped,
             onOpen = { model.openBox(it.id) },
             onAddPlace = model::startPlace,
+            onFind = { navigator.open(Screen.Find) },
             onBin = { navigator.open(Screen.Bin) },
+        )
+    }
+
+    entry<Screen.Find> {
+        val items by latest { inventory.items }
+        var typed by rememberSaveable { mutableStateOf("") }
+        FindScreen(
+            items = items,
+            typed = typed,
+            onType = { typed = it },
+            messages = model.messages,
+            onOpen = { navigator.open(Screen.Item(it.id)) },
+            onBack = navigator::back,
         )
     }
 

@@ -7,6 +7,7 @@ import io.github.tunlezah.shedload.sticker.ScannedCode
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
@@ -89,6 +90,15 @@ class Inventory(
     val boxes: Flow<List<BoxSummary>> = dao.boxes().map(::arrange)
     val stickers: Flow<List<StickerLink>> = dao.stickers()
     val bin: Flow<List<BinnedItem>> = dao.bin()
+
+    /** Everything that search looks through. */
+    val items: Flow<List<FoundItem>> = combine(dao.itemWords(), boxes) { items, boxes ->
+        val byId = boxes.associateBy { it.id }
+        // The two are read one after the other, so a box made in between can be missing for a moment.
+        items.mapNotNull { item ->
+            byId[item.boxId]?.let { FoundItem(item.id, item.name, item.searchWords, item.photoFile, it) }
+        }
+    }
 
     fun itemsIn(boxId: Long): Flow<List<ItemSummary>> = dao.itemsIn(boxId)
     fun item(id: String): Flow<ItemRow?> = dao.item(id)

@@ -84,6 +84,27 @@ class JourneyTest {
         Unit
     }
 
+    /** What stage 3 has to do. */
+    @Test
+    fun aHammerIsFoundWithoutOpeningAnyBox() = with(phone) {
+        newBox("n1", "Small hand tools")
+        focusField()
+        type("Claw hammer")
+        pressEnter()
+        find("1 item")
+
+        stopApp()
+        open()
+
+        tap("Find an item")
+        find("Type part of its name, or one of its search words.")
+        type("hammer")
+        find("In Small hand tools")
+        tap("Claw hammer")
+        find("Move to another box")
+        Unit
+    }
+
     @Test
     fun theScannerOpensTheCamera() = with(phone) {
         tap("Scan a box")

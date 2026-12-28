@@ -56,6 +56,9 @@ sealed interface Screen {
     data class Photos(val owner: PhotoOwner, val startId: Long) : Screen
 
     @Serializable
+    data object Find : Screen
+
+    @Serializable
     data object Bin : Screen
 }
 
