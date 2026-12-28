@@ -12,14 +12,19 @@ import androidx.lifecycle.viewModelScope
 import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxLookup
 import io.github.tunlezah.shedload.data.BoxName
+import io.github.tunlezah.shedload.data.ImportPlan
 import io.github.tunlezah.shedload.data.Inventory
+import io.github.tunlezah.shedload.data.InventoryFile
 import io.github.tunlezah.shedload.data.ItemDetails
 import io.github.tunlezah.shedload.data.KeptIn
 import io.github.tunlezah.shedload.data.MoveResult
 import io.github.tunlezah.shedload.data.PhotoOwner
 import io.github.tunlezah.shedload.data.StickerLink
+import io.github.tunlezah.shedload.data.UnusableFile
+import io.github.tunlezah.shedload.data.readInventoryFile
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.photos.StoredPhoto
+import io.github.tunlezah.shedload.platform.IncomingFile
 import io.github.tunlezah.shedload.scan.ScanDecider
 import io.github.tunlezah.shedload.scan.ScanDecision
 import io.github.tunlezah.shedload.scan.ScanFrame
@@ -27,6 +32,7 @@ import io.github.tunlezah.shedload.sticker.ScannedCode
 import io.github.tunlezah.shedload.sticker.StickerReader
 import io.github.tunlezah.shedload.ui.contents
 import io.github.tunlezah.shedload.ui.count
+import io.github.tunlezah.shedload.ui.summary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +41,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okio.IOException
 import okio.ByteString.Companion.decodeHex
 
 /** Something only the person can answer before a scan can go on. */
@@ -42,6 +50,17 @@ sealed interface ScanQuestion {
     data class UnknownCode(val sticker: ScannedCode.Other) : ScanQuestion
     data class CodeTaken(val boxId: Long, val code: String) : ScanQuestion
 }
+
+/** How far the import page has got. */
+sealed interface ImportState {
+    data object NoFile : ImportState
+    data object Reading : ImportState
+    data class Unusable(val why: String) : ImportState
+    data class Ready(val file: InventoryFile, val plan: ImportPlan) : ImportState
+}
+
+// Room for tens of thousands of items.
+private const val LARGEST_FILE = 10_000_000
 
 /** What the screens do. Runs on the main thread, and hands every save to [Shedload.scope]. */
 class ShedloadModel(
@@ -59,6 +78,10 @@ class ShedloadModel(
     /** Photos on their way to storage. A new box waits for them, so that none is left out. */
     var savingPhotos by mutableIntStateOf(0)
         private set
+
+    var importing by mutableStateOf<ImportState>(ImportState.NoFile)
+        private set
+    private var reading: Job? = null
 
     private var links by mutableStateOf(emptyMap<String, StickerLink>())
     private val decider = ScanDecider()
@@ -254,6 +277,40 @@ class ShedloadModel(
         is MoveResult.Moved -> say(describe(result), "Undo") { save({ undo(result) }) }
         MoveResult.AlreadyThere -> say("Already in here")
         MoveResult.IntoItself -> say("A box can’t go inside itself, or inside a box that it holds")
+    }
+
+    // Importing
+
+    fun startImport() {
+        importing = ImportState.NoFile
+        navigator.open(Screen.Import)
+    }
+
+    fun readFile(incoming: IncomingFile) {
+        reading?.cancel()
+        importing = ImportState.Reading
+        reading = viewModelScope.launch {
+            importing = try {
+                val file = withContext(Dispatchers.Default) { readInventoryFile(incoming.read(LARGEST_FILE)) }
+                ImportState.Ready(file, app.inventory.plan(file))
+            } catch (e: UnusableFile) {
+                ImportState.Unusable(e.message.orEmpty())
+            } catch (e: IOException) {
+                e.printStackTrace()
+                ImportState.Unusable("This file couldn’t be opened, or it is too big to be an inventory file.")
+            }
+        }
+    }
+
+    /** @param useFile whether the file wins where it disagrees with the phone */
+    fun importFile(ready: ImportState.Ready, useFile: Boolean) = once("import") {
+        // The page can still be tapped while it fades away.
+        if (importing != ready) return@once Job().apply { complete() }
+        save({ import(ready.file, useFile) }) { done ->
+            importing = ImportState.NoFile
+            navigator.leave(Screen.Import)
+            say(done.summary(useFile))
+        }
     }
 
     // Photos

@@ -59,6 +59,18 @@ interface PhotoInput {
     fun rememberPicker(onPicked: (List<IncomingPhoto>) -> Unit): (() -> Unit)?
 }
 
+/** A document the person picked, before the app has read it. */
+fun interface IncomingFile {
+    /** Throws an [okio.IOException] if it can't be read or is longer than [mostBytes]. */
+    suspend fun read(mostBytes: Int): ByteArray
+}
+
+/** Returns what opens the phone's own document picker, or null if there isn't one. */
+fun interface FileInput {
+    @Composable
+    fun rememberPicker(onPicked: (IncomingFile) -> Unit): (() -> Unit)?
+}
+
 fun interface Buzzer {
     fun buzz()
 }

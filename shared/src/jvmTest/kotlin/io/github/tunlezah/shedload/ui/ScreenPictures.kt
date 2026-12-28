@@ -9,17 +9,22 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import io.github.tunlezah.shedload.Errand
+import io.github.tunlezah.shedload.ImportState
 import io.github.tunlezah.shedload.Screen
 import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxName
+import io.github.tunlezah.shedload.data.BoxRow
 import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.FoundItem
 import io.github.tunlezah.shedload.data.HistoryEntry
 import io.github.tunlezah.shedload.data.ItemAction
 import io.github.tunlezah.shedload.data.ItemRow
 import io.github.tunlezah.shedload.data.ItemSummary
+import io.github.tunlezah.shedload.data.OnPhone
 import io.github.tunlezah.shedload.data.PhotoRow
 import io.github.tunlezah.shedload.data.TestInventory
+import io.github.tunlezah.shedload.data.planImport
+import io.github.tunlezah.shedload.data.readInventoryFile
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.platform.CameraStatus
 import io.github.tunlezah.shedload.scan.FramePoint
@@ -65,10 +70,10 @@ class ScreenPictures {
             draw("$name-$variant", dark, fontScale, sideways, content)
 
         val messages = SnackbarHostState()
-        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}, {}) }
-        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}, {}) }
+        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}, {}, {}) }
+        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}, {}, {}) }
         draw("home-message") {
-            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {}, {})
+            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {}, {}, {})
             LaunchedEffect(Unit) { messages.showSnackbar("2 items moved out of N1", "Undo") }
         }
         draw("find") { FindScreen(found, "drill", {}, messages, {}, {}) }
@@ -87,6 +92,8 @@ class ScreenPictures {
         draw("edit-box") { EditBoxScreen(box, boxes + summary(5, null, "Grey tool box", listOf(shedName), 1, 14, null), { _, _, _ -> }, {}, {}) }
         draw("item") { ItemScreen(item, box, rows.take(1), history, {}, {}, {}, {}, {}, {}, {}) }
         draw("edit-item") { EditItemScreen(item, {}, {}) }
+        draw("import") { Import(ImportState.NoFile) }
+        draw("import-ready") { Import(ImportState.Ready(imported, planImport(imported, phone))) }
         draw("bin") { BinScreen(binned, messages, {}, {}) }
         draw("photo") { PhotoScreen(rows, 1, {}, {}, {}) }
         draw("take-photos") { TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 2, false, {}, {}, {}) }
@@ -141,6 +148,20 @@ class ScreenPictures {
         BinnedItem("x", "Broken torch", "N1", "Drill gear", NOW),
         BinnedItem("y", "Rusty hinge", null, "Right side shed", NOW),
     )
+
+    private val imported = readInventoryFile(
+        """
+        box_code,box_name,box_kept_in,item_id,name,quantity,unit,category,brand_model,size_spec,search_words,notes,confidence
+        S1,Right side shed,,BCDF2345,Rake,1,each,Garden,,,,,high
+        N2,Wooden box,S1,BCDF2346,Nails,1,box,Fasteners,,,,,high
+        N1,Drills,S1,BCDF2347,Drill press,1,crate,Power tools,,,,,high
+        """.trimIndent().encodeToByteArray(),
+    )
+    private val phone = OnPhone(listOf(BoxRow(1, "N1", "Drill gear", null, "", null, NOW)), emptyList(), emptySet(), emptySet())
+
+    @Composable
+    private fun Import(state: ImportState) =
+        ImportScreen(remember { FakeFileInput() }, state, remember { SnackbarHostState() }, {}, { _, _ -> }, {})
 
     @Composable
     private fun Box(

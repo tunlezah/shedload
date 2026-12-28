@@ -76,6 +76,18 @@ data class ItemDetails(
 fun ItemRow.details() =
     ItemDetails(name, quantity, unit, category, brandModel, sizeSpec, searchWords, notes)
 
+private fun ItemRow.with(details: ItemDetails, confidence: String?) = copy(
+    name = details.name.trim().take(LONGEST_NAME).ifEmpty { name },
+    quantity = details.quantity.coerceAtLeast(1),
+    unit = details.unit,
+    category = details.category,
+    brandModel = details.brandModel.trim(),
+    sizeSpec = details.sizeSpec.trim(),
+    searchWords = details.searchWords.trim(),
+    notes = details.notes.trim(),
+    confidence = confidence,
+)
+
 val timeInBin = 30.days
 
 /** Everything the app knows. Each change happens completely or not at all. */
@@ -217,42 +229,32 @@ class Inventory(
         return write {
             var id = newItemId()
             while (dao.itemRows(listOf(id)).isNotEmpty()) id = newItemId()
-            dao.insertItem(
-                ItemRow(
-                    id = id,
-                    boxId = boxId,
-                    name = tidy,
-                    quantity = 1,
-                    unit = "each",
-                    category = "Other",
-                    brandModel = "",
-                    sizeSpec = "",
-                    searchWords = "",
-                    notes = "",
-                    confidence = null,
-                    addedAt = now(),
-                    removedAt = null,
-                ),
-            )
+            dao.insertItem(newItem(id, boxId, tidy))
             log(ItemAction.Added, id, to = boxId)
             id
         }
     }
 
+    private fun newItem(id: String, boxId: Long, name: String) = ItemRow(
+        id = id,
+        boxId = boxId,
+        name = name,
+        quantity = 1,
+        unit = "each",
+        category = "Other",
+        brandModel = "",
+        sizeSpec = "",
+        searchWords = "",
+        notes = "",
+        confidence = null,
+        addedAt = now(),
+        removedAt = null,
+    )
+
     /** Saves a person's edit. That also counts as checking whatever the AI wrote. */
     suspend fun editItem(id: String, details: ItemDetails) = write {
         val old = dao.itemRows(listOf(id)).singleOrNull() ?: return@write
-        val new = old.copy(
-            name = details.name.trim().take(LONGEST_NAME).ifEmpty { old.name },
-            quantity = details.quantity.coerceAtLeast(1),
-            unit = details.unit,
-            category = details.category,
-            brandModel = details.brandModel.trim(),
-            sizeSpec = details.sizeSpec.trim(),
-            searchWords = details.searchWords.trim(),
-            notes = details.notes.trim(),
-            confidence = null,
-        )
+        val new = old.with(details, confidence = null)
         if (new == old) return@write
         dao.updateItems(listOf(new))
         log(ItemAction.Edited, id)
@@ -303,6 +305,61 @@ class Inventory(
     private suspend fun log(action: ItemAction, itemId: String, from: Long? = null, to: Long? = null) {
         dao.insertHistory(listOf(HistoryRow(itemId = itemId, action = action, fromBoxId = from, toBoxId = to, at = now())))
     }
+
+    // Importing
+
+    /** What [import] would do. Changes nothing. */
+    suspend fun plan(file: InventoryFile): ImportPlan = write { planImport(file, onPhone()) }
+
+    /**
+     * Adds what the file has and the phone doesn't, and brings the rest up to date. Deletes nothing.
+     *
+     * @param useFile whether the file wins where it disagrees with what a person did on the phone
+     */
+    suspend fun import(file: InventoryFile, useFile: Boolean): ImportPlan = write {
+        // Planned again, because the phone may have changed since the person looked.
+        val phone = onPhone()
+        val plan = planImport(file, phone)
+        val ids = phone.boxes.associateTo(mutableMapOf()) { it.ref to it.id }
+        val changes = plan.changes(useFile)
+        for (change in changes) {
+            when (change) {
+                is Change.AddBox -> ids[change.ref] = insertBox(change.ref.code, change.name, parentId = null)
+                is Change.NameBox -> changeBox(ids.getValue(change.box)) { it.copy(name = change.name) }
+                is Change.PutBox -> changeBox(ids.getValue(change.box)) { it.copy(parentId = ids.getValue(change.into)) }
+                is Change.EditItem -> changeItem(change.item.id) {
+                    log(ItemAction.EditedByFile, it.id)
+                    it.with(change.item.details, change.item.confidence)
+                }
+                is Change.MoveItem -> changeItem(change.id) {
+                    val into = ids.getValue(change.into)
+                    log(ItemAction.MovedByFile, it.id, from = it.boxId, to = into)
+                    it.copy(boxId = into)
+                }
+                is Change.AddItem -> Unit
+            }
+        }
+        // Backwards, because a box lists its newest item first. This way it reads like the file.
+        for (item in changes.mapNotNull { (it as? Change.AddItem)?.item }.asReversed()) {
+            val boxId = ids.getValue(item.box)
+            dao.insertItem(newItem(item.id, boxId, item.details.name).with(item.details, item.confidence))
+            log(ItemAction.Added, item.id, to = boxId)
+        }
+        plan
+    }
+
+    private suspend fun onPhone() = OnPhone(
+        boxes = dao.allBoxes(),
+        items = dao.allItems(),
+        edited = dao.changedByPerson(ItemAction.Edited, ItemAction.EditedByFile).toSet(),
+        moved = dao.changedByPerson(ItemAction.Moved, ItemAction.MovedByFile).toSet(),
+    )
+
+    private suspend fun changeBox(id: Long, change: (BoxRow) -> BoxRow) =
+        dao.updateBox(change(checkNotNull(dao.boxRow(id))))
+
+    private suspend fun changeItem(id: String, change: suspend (ItemRow) -> ItemRow) =
+        dao.updateItems(dao.itemRows(listOf(id)).map { change(it) })
 
     // Photos
 

@@ -34,6 +34,9 @@ interface ShedloadDao {
     @Query("SELECT * FROM box WHERE id = :id")
     suspend fun boxRow(id: Long): BoxRow?
 
+    @Query("SELECT * FROM box")
+    suspend fun allBoxes(): List<BoxRow>
+
     @Query("SELECT * FROM box WHERE code = :code")
     suspend fun boxWithCode(code: String): BoxRow?
 
@@ -94,6 +97,10 @@ interface ShedloadDao {
 
     @Query("SELECT * FROM item WHERE id IN (:ids)")
     suspend fun itemRows(ids: List<String>): List<ItemRow>
+
+    /** The ones in the bin too. */
+    @Query("SELECT * FROM item")
+    suspend fun allItems(): List<ItemRow>
 
     @Insert
     suspend fun insertItem(item: ItemRow)
@@ -158,6 +165,16 @@ interface ShedloadDao {
         """,
     )
     fun history(itemId: String): Flow<List<HistoryEntry>>
+
+    /** Items that [byPerson] happened to more recently than [byFile]. */
+    @Query(
+        """
+        SELECT itemId FROM history WHERE `action` IN (:byPerson, :byFile)
+        GROUP BY itemId HAVING MAX(CASE WHEN `action` = :byPerson THEN id ELSE 0 END)
+            > MAX(CASE WHEN `action` = :byFile THEN id ELSE 0 END)
+        """,
+    )
+    suspend fun changedByPerson(byPerson: ItemAction, byFile: ItemAction): List<String>
 
     @Insert
     suspend fun insertHistory(entries: List<HistoryRow>): List<Long>

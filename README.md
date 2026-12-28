@@ -13,12 +13,37 @@ The app is built in six stages, and each one has to pass its test before the nex
 | 1. Scan proof | Live scans of N1 and N2 passed on a phone. 32 of the 34 payloads are still unchecked |
 | 2. Boxes and items | Built, with boxes inside boxes. Not passed until it has been tried on a phone |
 | 3. Find | Built ahead of stage 2's check. Not passed until it has been tried on a phone |
-| 4. Spreadsheet | Not started |
+| 4. Spreadsheet | Import built, not yet tried on a phone. Export not started |
 | 5. AI handoff | Not started |
 | 6. Finish | Not started |
 
 A box can be inside another box, to any depth. One without a sticker, such as a shed or a shelf, is
 called a place. It has a name instead of a code.
+
+## Importing an inventory file
+
+The button with a downward arrow on the home screen imports a CSV file in UTF-8. It shows what would change
+before saving anything, and it never deletes anything. The first row names the columns:
+
+```
+box_code,box_name,box_kept_in,item_id,name,quantity,unit,category,brand_model,size_spec,search_words,notes,confidence
+```
+
+- There is one row for each item, with its box repeated on every row. A row with nothing from `item_id`
+  onwards only describes a box.
+- `box_kept_in` is the code of the box that this box is in, or the name of a place. Leave it blank for a
+  box that isn't in another one. An item always needs a box or a place.
+- Leave `box_code` blank for a place. `box_name` is then what tells it apart.
+- `item_id` is what matches a row to an item already in the app, so never change one or use it twice. Its
+  form is in `ItemId.kt`. `unit` and `category` have to be in the lists in `ItemLists.kt`.
+- `confidence` is high, medium or low, or blank once a person has checked the item.
+
+Importing a corrected file again updates what nobody has touched in the app. Items edited or moved in the
+app, and boxes with another name or place there, stay as they are unless you tick "Use the file for these".
+A blank box name or place on either side is filled in from the other or left alone, never erased. An item
+that was removed in the app and has left the bin comes back if it is still in the file.
+
+## The sticker check
 
 To finish the first check, put `sticker-test-data.csv` in `shared/src/jvmTest/resources`. Until then
 that test is skipped and only N1 and N2 are covered.

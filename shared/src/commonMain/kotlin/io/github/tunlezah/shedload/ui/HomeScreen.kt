@@ -38,6 +38,7 @@ fun HomeScreen(
     onOpen: (BoxSummary) -> Unit,
     onAddPlace: () -> Unit,
     onFind: () -> Unit,
+    onImport: () -> Unit,
     onBin: () -> Unit,
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
@@ -50,8 +51,9 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         PageTitle("Shedload", Modifier.weight(1f))
+                        RoundButton(Icons.Import, "Import a file", onImport)
                         if (binCount > 0) RoundButton(Icons.Bin, "Bin, ${count(binCount, "item")}", onBin)
                     }
                 }

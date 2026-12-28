@@ -83,7 +83,11 @@ data class PhotoRow(
     val takenAt: Long,
 )
 
-enum class ItemAction { Added, Moved, Edited, Removed, Restored }
+/**
+ * The database keeps these names, so never rename one. An import has actions of its own, because the
+ * next import must not undo what a person did.
+ */
+enum class ItemAction { Added, Moved, Edited, Removed, Restored, MovedByFile, EditedByFile }
 
 @Entity(
     tableName = "history",
