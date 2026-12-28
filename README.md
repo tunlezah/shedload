@@ -40,6 +40,10 @@ Needs JDK 21 and the Android 37.1 SDK. The iPhone app also needs a Mac with Xcod
 ./gradlew :androidApp:assembleDebug
 ```
 
+Every push also builds an APK. Open the run under Actions, and download `shedload-<commit>.apk` from
+Artifacts at the bottom of the page. GitHub signs each one with a throwaway key, so uninstall the
+old app before installing a new one.
+
 The tests also draw every screen to `shared/build/screens`. On each push, GitHub Actions runs them,
 starts the app on Android 12 and 15 emulators, and builds the iPhone app. None of that proves the
 camera can read a real sticker. That has to be tried on a phone.
