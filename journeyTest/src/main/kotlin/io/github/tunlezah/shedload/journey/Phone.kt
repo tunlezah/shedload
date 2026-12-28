@@ -56,17 +56,24 @@ class Phone : TestWatcher() {
         waitUntil("\"$text\" can be tapped") {
             // The words are inside the button, and only the button knows that it is switched off.
             val words = find(text)
-            words.isEnabled && words.parent?.isEnabled != false
+            val on = words.isEnabled && words.parent?.isEnabled != false
+            if (on) words.click()
+            on
         }
-        find(text).click()
     }
 
     /** The first text field on the page. */
     fun type(text: String) {
-        find(field).text = text
+        waitUntil("the field takes text") {
+            find(field).text = text
+            true
+        }
     }
 
-    fun focusField() = find(field).click()
+    fun focusField() = waitUntil("the field can be tapped") {
+        find(field).click()
+        true
+    }
 
     fun pressEnter() = device.pressEnter()
 
@@ -77,7 +84,10 @@ class Phone : TestWatcher() {
         val seen = mutableSetOf<String>()
         val middle = device.displayWidth / 2
         repeat(MOST_SCROLLS) {
-            seen += device.findObjects(By.textStartsWith(prefix)).map { it.text }
+            waitUntil("the list can be read") {
+                seen += device.findObjects(By.textStartsWith(prefix)).map { it.text }
+                true
+            }
             device.swipe(middle, device.displayHeight * 6 / 10, middle, device.displayHeight * 3 / 10, 40)
             device.waitForIdle()
         }
@@ -86,6 +96,7 @@ class Phone : TestWatcher() {
 
     fun shell(command: String): String = device.executeShellCommand(command).trim()
 
+    /** Tries again if the page changed under [condition], which Android reports before doing anything. */
     fun waitUntil(what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + WAIT_MS
         while (System.currentTimeMillis() < end) {
