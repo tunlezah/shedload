@@ -1,8 +1,14 @@
 package io.github.tunlezah.shedload.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -14,6 +20,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -46,6 +53,8 @@ class WholeApp : AutoCloseable {
         private set
     val current: Screen get() = model.navigator.current
 
+    /** How much of the screen an open keyboard takes. */
+    var keyboard by mutableStateOf(0.dp)
     private val backGesture = DirectNavigationEventInput()
     private val phone = object : NavigationEventDispatcherOwner {
         override val navigationEventDispatcher = NavigationEventDispatcher().apply { addInput(backGesture) }
@@ -66,7 +75,9 @@ class WholeApp : AutoCloseable {
             setContent {
                 val scope = rememberCoroutineScope()
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides phone) {
-                    ShedloadApp(shedload, remember { ShedloadModel(shedload, scope).also { model = it } })
+                    Box(Modifier.padding(bottom = keyboard)) {
+                        ShedloadApp(shedload, remember { ShedloadModel(shedload, scope).also { model = it } })
+                    }
                 }
             }
             test()

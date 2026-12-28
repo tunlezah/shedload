@@ -2,6 +2,7 @@ package io.github.tunlezah.shedload.ui
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import io.github.tunlezah.shedload.Moving
 import io.github.tunlezah.shedload.Navigator
 import io.github.tunlezah.shedload.Screen
@@ -309,6 +311,25 @@ class BoxFlowTest {
         tap("Leave")
         assertEquals(Screen.Home, app.current)
         waitUntil(timeoutMillis = 5_000) { !FileSystem.SYSTEM.exists(app.photos.full(file)) }
+    }
+
+    @Test
+    fun newItemsAreInSightEvenIfTheKeyboardOpensLate() = app.run {
+        app.box("N1", "Drill gear")
+        tap("Drill gear")
+        tap("Add photos")
+        tap("Take a photo")
+        see("1 photo added")
+        tap("Done")
+        for ((index, name) in listOf("Hammer", "Drill", "Saw").withIndex()) {
+            onNode(quickAdd).performTextInput(name)
+            onNode(quickAdd).performImeAction()
+            see(name)
+            app.keyboard = 480.dp
+            waitForIdle()
+            onNode(hasText(name)).assertIsDisplayed()
+            onNode(hasText(count(index + 1, "item"))).assertIsDisplayed()
+        }
     }
 
     @Test

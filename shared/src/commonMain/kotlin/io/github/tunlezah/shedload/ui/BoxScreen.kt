@@ -27,11 +27,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -45,7 +47,7 @@ import io.github.tunlezah.shedload.data.ItemSummary
 import io.github.tunlezah.shedload.data.LONGEST_NAME
 import io.github.tunlezah.shedload.data.PhotoRow
 import io.github.tunlezah.shedload.data.amount
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 /** The row with the number of items, after the buttons, photos and title. Items start below it. */
 private const val COUNT_ROW = 3
@@ -69,8 +71,22 @@ fun BoxScreen(
     var selecting by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val selected = items.map { it.id }.filter { it in picked }
+    var adding by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val scrolling = rememberCoroutineScope()
+
+    // Shows each new item, which the photos and the keyboard would otherwise hide. The item appears
+    // only once it is saved, and the keyboard takes a moment to open, so this follows both.
+    LaunchedEffect(adding) {
+        if (adding) {
+            snapshotFlow { list.layoutInfo.run { totalItemsCount to viewportSize.height } }
+                .collectLatest { list.animateScrollToItem(COUNT_ROW) }
+        }
+    }
+
+    fun startSelecting() {
+        adding = false
+        selecting = true
+    }
 
     fun stopSelecting() {
         selecting = false
@@ -102,7 +118,7 @@ fun BoxScreen(
                         )
                         if (items.isNotEmpty()) {
                             TextButton(
-                                { if (selecting) stopSelecting() else selecting = true },
+                                { if (selecting) stopSelecting() else startSelecting() },
                                 Modifier.heightIn(min = SmallestTarget),
                             ) { Text(if (selecting) "Cancel" else "Select") }
                         }
@@ -122,7 +138,7 @@ fun BoxScreen(
                                 }
                             },
                             onLongClick = {
-                                selecting = true
+                                startSelecting()
                                 if (item.id !in picked) picked += item.id
                             },
                         )
@@ -155,9 +171,8 @@ fun BoxScreen(
             } else {
                 QuickAdd(
                     onAdd = {
+                        adding = true
                         onAddItem(it)
-                        // Shows the new item, which the photos would otherwise push off the screen.
-                        scrolling.launch { list.animateScrollToItem(COUNT_ROW) }
                     },
                     onScan = onScan,
                 )
