@@ -33,7 +33,7 @@ class AndroidPhotoInput : PhotoInput {
     override fun Viewfinder(
         shutter: Flow<Unit>,
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onPhoto: (IncomingPhoto?) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,
@@ -62,7 +62,7 @@ class AndroidPhotoInput : PhotoInput {
             onDispose { listener.disable() }
         }
 
-        CameraXView(torchOn, onTorchAvailable, onFailure, modifier, fourByThree) { rotation ->
+        CameraXView(torchOn, onReady, onFailure, modifier, fourByThree) { rotation ->
             val new = ImageCapture.Builder()
                 .setResolutionSelector(fourByThree)
                 .setTargetRotation(rotation)

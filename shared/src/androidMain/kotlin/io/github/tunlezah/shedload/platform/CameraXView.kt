@@ -48,7 +48,7 @@ internal class CameraUse(val useCase: UseCase, val stop: () -> Unit = {})
 @Composable
 internal fun CameraXView(
     torchOn: Boolean,
-    onTorchAvailable: (Boolean) -> Unit,
+    onReady: (hasTorch: Boolean) -> Unit,
     onFailure: () -> Unit,
     modifier: Modifier,
     resolution: ResolutionSelector,
@@ -58,7 +58,7 @@ internal fun CameraXView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val rotation = rememberDisplayRotation()
     val currentOnFailure by rememberUpdatedState(onFailure)
-    val currentOnTorchAvailable by rememberUpdatedState(onTorchAvailable)
+    val currentOnReady by rememberUpdatedState(onReady)
     var size by remember { mutableStateOf(IntSize.Zero) }
     var surfaceRequest by remember { mutableStateOf<SurfaceRequest?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -79,7 +79,7 @@ internal fun CameraXView(
             provider = ProcessCameraProvider.awaitInstance(context)
             provider.unbindAll()
             camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, useCases)
-                .also { currentOnTorchAvailable(it.cameraInfo.hasFlashUnit()) }
+                .also { currentOnReady(it.cameraInfo.hasFlashUnit()) }
             awaitCancellation()
         } catch (e: CancellationException) {
             throw e

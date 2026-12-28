@@ -1,0 +1,97 @@
+package io.github.tunlezah.shedload.journey
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** An emulator's camera shows a made-up scene, so nothing here proves that a real one works. */
+@RunWith(AndroidJUnit4::class)
+class JourneyTest {
+    @get:Rule
+    val phone = Phone()
+
+    /** What stage 2 has to do. */
+    @Test
+    fun aBoxWithFivePhotosAndThirtyItemsSurvivesARestartInFlightMode() = with(phone) {
+        shell("cmd connectivity airplane-mode enable")
+        try {
+            assertEquals("flight mode", "1", shell("settings get global airplane_mode_on"))
+            newBox("n1", "Drill gear")
+
+            tap("Add photos")
+            for (number in 1..5) {
+                tap("Take a photo")
+                find(if (number == 1) "1 photo added" else "$number photos added")
+            }
+            tap("Done")
+            find(By.desc("Photo 1 of 5"))
+
+            val names = (1..30).map { "Item $it" }
+            focusField()
+            for ((index, name) in names.withIndex()) {
+                type(name)
+                // The field has to be ready for the next name straight away.
+                pressEnter()
+                find(if (index == 0) "1 item" else "${index + 1} items")
+            }
+            val photosBefore = photoFiles()
+            assertEquals("photos and thumbnails", 10, photosBefore.size)
+
+            stopApp()
+            open()
+
+            find("30 items")
+            tap("Drill gear")
+            find(By.desc("Photo 1 of 5"))
+            assertEquals("every item", names.toSet(), readList("Item "))
+            assertEquals("the same photo files", photosBefore, photoFiles())
+        } finally {
+            shell("cmd connectivity airplane-mode disable")
+        }
+    }
+
+    @Test
+    fun theScannerOpensTheCamera() = with(phone) {
+        tap("Scan a box")
+        waitUntil("the app has the camera open") {
+            Regex("Active Camera Clients:[^\\]]*${Regex.escape(APP)}").containsMatchIn(shell("dumpsys media.camera"))
+        }
+        find("Point the camera at a sticker")
+        assertTrue("the camera failed", !has(By.textStartsWith("The camera didn")))
+    }
+
+    @Test
+    fun thePhonesBackButtonAsksBeforeLosingTyping() = with(phone) {
+        tap("Type a code")
+        type("n1")
+        tap("Open")
+        find("New box")
+        type("Drill gear")
+        // The first press may only close the keyboard.
+        repeat(2) { if (!has(By.text("Leave without saving?"))) pressBack() }
+        tap("Stay")
+        tap("Make this box")
+        find("Nothing listed yet")
+        pressBack()
+        find("Scan a box")
+        Unit
+    }
+
+    private fun Phone.newBox(code: String, name: String) {
+        tap("Type a code")
+        type(code)
+        tap("Open")
+        find("New box")
+        type(name)
+        tap("Make this box")
+        find(name)
+    }
+
+    /** Checksums and names of the photo files. Debug builds let the shell act as the app. */
+    private fun Phone.photoFiles() =
+        shell("run-as $APP find files/photos -type f -exec md5sum {} +").lines().filter { it.isNotBlank() }.sorted()
+}

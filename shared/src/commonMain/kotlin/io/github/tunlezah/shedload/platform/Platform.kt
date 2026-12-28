@@ -13,12 +13,13 @@ interface ScanCamera {
 
     /**
      * Shows the live picture, filling [modifier]'s bounds, and reports every frame it reads on the
-     * main thread. Only used while access is [CameraStatus.Allowed].
+     * main thread. Calls [onReady] once the camera has started. Only used while access is
+     * [CameraStatus.Allowed].
      */
     @Composable
     fun Viewfinder(
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onFrame: (ScanFrame) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,
@@ -40,13 +41,14 @@ enum class CameraStatus { Allowed, NotAllowed, Missing }
 interface PhotoInput {
     /**
      * Shows the live picture and takes a photo each time [shutter] emits. Reports it on the main
-     * thread, or null if it couldn't be taken. Uses the access from [ScanCamera.rememberAccess].
+     * thread, or null if it couldn't be taken. Nothing can be taken before [onReady]. Uses the
+     * access from [ScanCamera.rememberAccess].
      */
     @Composable
     fun Viewfinder(
         shutter: Flow<Unit>,
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onPhoto: (IncomingPhoto?) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,

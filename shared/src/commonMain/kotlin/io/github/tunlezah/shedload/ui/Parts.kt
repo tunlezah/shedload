@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 private val stickerDark = Color(0xFF0B0B0C)
 private val stickerLight = Color(0xFFF7F5F0)
@@ -148,6 +151,14 @@ fun TopRow(onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composab
         actions()
     }
 }
+
+/** Does [onBack] instead of closing the page when the phone's own Back is used. */
+@Composable
+fun OnPhoneBack(enabled: Boolean, onBack: () -> Unit) = NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = enabled,
+    onBackCompleted = onBack,
+)
 
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {

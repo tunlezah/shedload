@@ -219,7 +219,7 @@ private fun Choices(
 private fun LiveView(
     camera: ScanCamera,
     torchOn: Boolean,
-    onTorchAvailable: (Boolean) -> Unit,
+    onReady: (hasTorch: Boolean) -> Unit,
     decision: ScanDecision,
     nameOf: (ScannedCode) -> String?,
     onFrame: (ScanFrame) -> Unit,
@@ -234,7 +234,7 @@ private fun LiveView(
 
     camera.Viewfinder(
         torchOn = torchOn,
-        onTorchAvailable = onTorchAvailable,
+        onReady = onReady,
         onFrame = {
             frameSize = IntSize(it.width, it.height)
             onFrame(it)

@@ -2,6 +2,7 @@ package io.github.tunlezah.shedload.ui
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
@@ -89,6 +90,26 @@ class BoxFlowTest {
             see("3 items")
         }
         assertEquals(setOf("Hammer", "Pliers", "Saw"), names(from).toSet())
+    }
+
+    @Test
+    fun thePhonesBackButtonEndsSelectingAndAsksBeforeLosingTyping() {
+        val box = app.box("N1", "Drill gear", "", "Hammer")
+        app.run {
+            tap("Drill gear")
+            tap("Select")
+            phoneBack()
+            see("Select")
+            assertEquals(Screen.Box(box), app.current)
+
+            tap("Edit box N1")
+            type("Name", "Drills")
+            phoneBack()
+            see("Leave without saving?")
+            tap("Leave")
+            phoneBack()
+            assertEquals(Screen.Home, app.current)
+        }
     }
 
     @Test
@@ -291,6 +312,19 @@ class BoxFlowTest {
     }
 
     @Test
+    fun theShutterWaitsForTheCamera() = app.run {
+        app.photoInput.ready = false
+        app.box("N1", "Drill gear")
+        tap("Drill gear")
+        tap("Add photos")
+        see("Take a photo")
+        onNode(hasText("Take a photo")).assertIsNotEnabled()
+        app.photoInput.ready = true
+        waitForIdle()
+        onNode(hasText("Take a photo")).assertIsEnabled()
+    }
+
+    @Test
     fun aPhotoThatFailsIsReported() = app.run {
         app.photoInput.broken = true
         app.box("N1", "Drill gear")
@@ -363,6 +397,7 @@ class BoxFlowTest {
         .map { photo -> FileSystem.SYSTEM.read(app.photos.full(photo.fileName)) { readUtf8() } }
 
     private fun ComposeUiTest.see(text: String) = with(app) { see(text) }
+    private fun ComposeUiTest.phoneBack() = with(app) { phoneBack() }
     private fun ComposeUiTest.notSee(text: String) = with(app) { notSee(text) }
     private fun ComposeUiTest.tap(text: String) = with(app) { tap(text) }
     private fun ComposeUiTest.type(field: String, text: String) = with(app) { type(field, text) }

@@ -55,7 +55,7 @@ private object NoCamera : ScanCamera {
     @Composable
     override fun Viewfinder(
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onFrame: (ScanFrame) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,
@@ -67,7 +67,7 @@ private object NoPhotoInput : PhotoInput {
     override fun Viewfinder(
         shutter: Flow<Unit>,
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onPhoto: (IncomingPhoto?) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,

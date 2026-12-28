@@ -1,5 +1,6 @@
 package io.github.tunlezah.shedload.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Size
@@ -13,6 +14,10 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.tunlezah.shedload.Screen
 import io.github.tunlezah.shedload.Shedload
 import io.github.tunlezah.shedload.ShedloadApp
@@ -41,6 +46,11 @@ class WholeApp : AutoCloseable {
         private set
     val current: Screen get() = model.navigator.current
 
+    private val backGesture = DirectNavigationEventInput()
+    private val phone = object : NavigationEventDispatcherOwner {
+        override val navigationEventDispatcher = NavigationEventDispatcher().apply { addInput(backGesture) }
+    }
+
     private val shedload = Shedload(
         camera = camera,
         photoInput = photoInput,
@@ -51,11 +61,13 @@ class WholeApp : AutoCloseable {
         time = clock,
     )
 
-    fun run(phone: Size = portrait, fontScale: Float = 1f, test: ComposeUiTest.() -> Unit) =
-        runSkikoComposeUiTest(phone, Density(PHONE_DENSITY, fontScale)) {
+    fun run(screen: Size = portrait, fontScale: Float = 1f, test: ComposeUiTest.() -> Unit) =
+        runSkikoComposeUiTest(screen, Density(PHONE_DENSITY, fontScale)) {
             setContent {
                 val scope = rememberCoroutineScope()
-                ShedloadApp(shedload, remember { ShedloadModel(shedload, scope).also { model = it } })
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides phone) {
+                    ShedloadApp(shedload, remember { ShedloadModel(shedload, scope).also { model = it } })
+                }
             }
             test()
         }
@@ -77,6 +89,12 @@ class WholeApp : AutoCloseable {
     fun ComposeUiTest.tap(text: String) {
         see(text)
         onNode(hasText(text) or hasContentDescription(text)).performClick()
+        waitForIdle()
+    }
+
+    /** The phone's own Back gesture. */
+    fun ComposeUiTest.phoneBack() {
+        runOnUiThread { backGesture.backCompleted() }
         waitForIdle()
     }
 

@@ -21,7 +21,7 @@ class CameraXScanCamera : ScanCamera {
     @Composable
     override fun Viewfinder(
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onFrame: (ScanFrame) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,
@@ -31,7 +31,7 @@ class CameraXScanCamera : ScanCamera {
 
         // Frames are cropped to what's on screen, so their corners line up with the picture and
         // stickers outside the picture are never read.
-        CameraXView(torchOn, onTorchAvailable, onFailure, modifier, wideScreen) { rotation ->
+        CameraXView(torchOn, onReady, onFailure, modifier, wideScreen) { rotation ->
             val thread = Executors.newSingleThreadExecutor()
             val reader = ZxingCodeReader()
             val analysis = ImageAnalysis.Builder()

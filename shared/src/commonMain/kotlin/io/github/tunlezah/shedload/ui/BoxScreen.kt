@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.tunlezah.shedload.data.BoxDetail
 import io.github.tunlezah.shedload.data.ItemSummary
+import io.github.tunlezah.shedload.data.LONGEST_NAME
 import io.github.tunlezah.shedload.data.PhotoRow
 import io.github.tunlezah.shedload.data.amount
 import kotlinx.coroutines.launch
@@ -75,6 +76,7 @@ fun BoxScreen(
         selecting = false
         picked = emptyList()
     }
+    OnPhoneBack(enabled = selecting, ::stopSelecting)
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
@@ -232,7 +234,7 @@ private fun QuickAdd(onAdd: (String) -> Unit, onScan: () -> Unit) {
     ) {
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = { name = it.take(LONGEST_NAME) },
             label = { Text("Add an item") },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,

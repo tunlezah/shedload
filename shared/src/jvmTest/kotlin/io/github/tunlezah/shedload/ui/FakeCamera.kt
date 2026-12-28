@@ -58,14 +58,14 @@ class FakeCamera(status: CameraStatus = CameraStatus.Allowed) : ScanCamera {
     @Composable
     override fun Viewfinder(
         torchOn: Boolean,
-        onTorchAvailable: (Boolean) -> Unit,
+        onReady: (hasTorch: Boolean) -> Unit,
         onFrame: (ScanFrame) -> Unit,
         onFailure: () -> Unit,
         modifier: Modifier,
     ) {
         this.torchOn = torchOn
         this.onFrame = onFrame
-        onTorchAvailable(true)
+        onReady(true)
         Box(modifier.onSizeChanged { sizes += it }.background(Color(0xFF8A7F73)))
     }
 }

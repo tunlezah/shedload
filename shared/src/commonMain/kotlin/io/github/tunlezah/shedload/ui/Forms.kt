@@ -33,9 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 
 /**
  * A page of fields with a save button that stays in thumb reach above the keyboard.
@@ -53,11 +50,7 @@ fun FormPage(
 ) {
     var leaving by remember { mutableStateOf(false) }
     val leave = { if (changed) leaving = true else onBack() }
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = changed,
-        onBackCompleted = leave,
-    )
+    OnPhoneBack(enabled = changed, leave)
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {

@@ -71,6 +71,7 @@ fun TakePhotosScreen(
     val shutter = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_LATEST) }
     val pick = input.rememberPicker(onPhotos)
     var torchOn by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
     var hasTorch by remember { mutableStateOf(false) }
     var broken by remember { mutableStateOf(false) }
     // One at a time: a second press while the first photo is still being taken does nothing.
@@ -93,7 +94,10 @@ fun TakePhotosScreen(
                 input.Viewfinder(
                     shutter = shutter,
                     torchOn = torchOn,
-                    onTorchAvailable = { hasTorch = it },
+                    onReady = {
+                        ready = true
+                        hasTorch = it
+                    },
                     onPhoto = { photo ->
                         taking = false
                         if (photo == null) onFailed() else onPhotos(listOf(photo))
@@ -126,7 +130,7 @@ fun TakePhotosScreen(
                 },
                 Modifier.fillMaxWidth(),
                 Icons.Camera,
-                enabled = !taking,
+                enabled = ready && !taking,
             )
         } else if (access.status == CameraStatus.NotAllowed) {
             MainButton("Allow the camera", access::askOrOpenSettings, Modifier.fillMaxWidth())
