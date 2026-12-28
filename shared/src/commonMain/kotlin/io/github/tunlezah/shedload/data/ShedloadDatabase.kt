@@ -13,14 +13,13 @@ import kotlin.coroutines.CoroutineContext
  */
 @Database(
     entities = [
-        LocationRow::class,
         BoxRow::class,
         StickerRow::class,
         ItemRow::class,
         PhotoRow::class,
         HistoryRow::class,
     ],
-    version = 1,
+    version = 2,
 )
 @ConstructedBy(ShedloadDatabaseConstructor::class)
 abstract class ShedloadDatabase : RoomDatabase() {
@@ -36,4 +35,5 @@ expect object ShedloadDatabaseConstructor : RoomDatabaseConstructor<ShedloadData
 fun RoomDatabase.Builder<ShedloadDatabase>.open(queries: CoroutineContext): ShedloadDatabase =
     setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(queries)
+        .addMigrations(LocationsBecomePlaces)
         .build()

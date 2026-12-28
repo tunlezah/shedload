@@ -55,6 +55,36 @@ class JourneyTest {
     }
 
     @Test
+    fun aHammerInAToolBoxInAShedIsStillThereAfterARestart() = with(phone) {
+        tap("Add a place")
+        type("Right side shed")
+        tap("Make this place")
+        find("Nothing listed yet")
+
+        tap("Put a box in here")
+        tap("Choose from a list")
+        type("Grey tool box")
+        tap("Make a new place, “Grey tool box”")
+        find("New place")
+        tap("Make this place")
+        find("In Right side shed")
+        focusField()
+        type("Hammer")
+        pressEnter()
+        find("1 item")
+
+        stopApp()
+        open()
+
+        find("1 box and 1 item")
+        tap("Right side shed")
+        tap("Grey tool box")
+        tap("Hammer")
+        find("In Right side shed")
+        Unit
+    }
+
+    @Test
     fun theScannerOpensTheCamera() = with(phone) {
         tap("Scan a box")
         waitUntil("the app has the camera open") {

@@ -11,11 +11,14 @@ The app is built in six stages, and each one has to pass its test before the nex
 | Stage | State |
 | --- | --- |
 | 1. Scan proof | Live scans of N1 and N2 passed on a phone. 32 of the 34 payloads are still unchecked |
-| 2. Boxes and items | Built. Not passed until it has been tried on a phone |
+| 2. Boxes and items | Built, with boxes inside boxes. Not passed until it has been tried on a phone |
 | 3. Find | Not started |
 | 4. Spreadsheet | Not started |
 | 5. AI handoff | Not started |
 | 6. Finish | Not started |
+
+A box can be inside another box, to any depth. One without a sticker, such as a shed or a shelf, is
+called a place. It has a name instead of a code.
 
 To finish the first check, put `sticker-test-data.csv` in `shared/src/jvmTest/resources`. Until then
 that test is skipped and only N1 and N2 are covered.

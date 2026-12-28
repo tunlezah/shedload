@@ -52,6 +52,13 @@ fun BinScreen(items: List<BinnedItem>?, messages: SnackbarHostState, onRestore: 
                         Row(Modifier.padding(12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                             CodeAnd(item.boxCode, Modifier.weight(1f)) {
                                 Text(item.name, style = MaterialTheme.typography.titleMedium)
+                                if (item.boxName.isNotEmpty()) {
+                                    Text(
+                                        "From ${item.boxName}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Text(
                                     "Until ${day(item.removedAt + timeInBin.inWholeMilliseconds)}",
                                     style = MaterialTheme.typography.bodyMedium,

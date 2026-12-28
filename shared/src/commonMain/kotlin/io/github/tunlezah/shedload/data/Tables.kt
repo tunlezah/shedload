@@ -8,24 +8,20 @@ import androidx.room3.PrimaryKey
 
 // Times are milliseconds since 1970, UTC.
 
-@Entity(tableName = "location", indices = [Index("name", unique = true)])
-data class LocationRow(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
-)
-
+/** Anything that holds things: a tub, a tool box, a shelf or a whole shed. */
 @Entity(
     tableName = "box",
-    indices = [Index("code", unique = true), Index("locationId")],
-    foreignKeys = [
-        ForeignKey(LocationRow::class, ["id"], ["locationId"], onDelete = ForeignKey.SET_NULL),
-    ],
+    indices = [Index("code", unique = true), Index("parentId")],
+    // Restrict, so that nothing can delete a shed and quietly lose track of the boxes in it.
+    foreignKeys = [ForeignKey(BoxRow::class, ["id"], ["parentId"], onDelete = ForeignKey.RESTRICT)],
 )
 data class BoxRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(collate = ColumnInfo.NOCASE) val code: String,
+    /** Null for a place, which is a box without a sticker. A place always has a name. */
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val code: String?,
     val name: String,
-    val locationId: Long?,
+    /** The box it is kept in. Following these never leads back to the start. */
+    val parentId: Long?,
     val notes: String,
     /** Null means the first photo. */
     val coverPhotoId: Long?,

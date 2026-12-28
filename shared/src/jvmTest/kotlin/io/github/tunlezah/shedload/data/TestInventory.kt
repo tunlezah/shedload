@@ -1,6 +1,7 @@
 package io.github.tunlezah.shedload.data
 
 import androidx.room3.Room
+import androidx.room3.useReaderConnection
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.photos.PhotoStore
 import kotlin.time.Clock
@@ -40,6 +41,15 @@ class TestInventory(private val directory: Path = newDirectory()) : AutoCloseabl
     override fun close() {
         database.close()
         FileSystem.SYSTEM.deleteRecursively(directory)
+    }
+
+    /** Every row that points at something missing. */
+    suspend fun brokenLinks(): Int = database.useReaderConnection { connection ->
+        connection.usePrepared("PRAGMA foreign_key_check") { rows ->
+            var broken = 0
+            while (rows.step()) broken++
+            broken
+        }
     }
 
     private fun open() =

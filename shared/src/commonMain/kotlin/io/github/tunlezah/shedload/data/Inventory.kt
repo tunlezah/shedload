@@ -7,6 +7,7 @@ import io.github.tunlezah.shedload.sticker.ScannedCode
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 /** What a photo is of. */
@@ -29,9 +30,35 @@ sealed interface BoxLookup {
     data class CodeTaken(val boxId: Long, val code: String) : BoxLookup
 }
 
-/** Enough to put a move back exactly as it was. */
-class Move internal constructor(internal val from: Map<String, Long>, internal val historyIds: List<Long>) {
-    val count get() = from.size
+/** The box or place that a box is kept in. */
+@Serializable
+sealed interface KeptIn {
+    @Serializable
+    data object Nothing : KeptIn
+
+    @Serializable
+    data class Box(val id: Long) : KeptIn
+
+    /** Saved together with the box that goes in it, so that a form left early makes nothing. */
+    @Serializable
+    data class NewPlace(val name: String) : KeptIn
+}
+
+sealed interface MoveResult {
+    /** Enough to put a move back exactly as it was. */
+    class Moved internal constructor(
+        internal val items: Map<String, Long>,
+        internal val boxes: Map<Long, Long?>,
+        internal val historyIds: List<Long>,
+    ) : MoveResult {
+        val itemCount get() = items.size
+        val boxCount get() = boxes.size
+    }
+
+    data object AlreadyThere : MoveResult
+
+    /** A box can't go into itself, or into a box that is somewhere inside it. */
+    data object IntoItself : MoveResult
 }
 
 data class ItemDetails(
@@ -58,12 +85,11 @@ class Inventory(
 ) {
     private val dao = database.dao()
 
-    val boxes: Flow<List<BoxSummary>> = dao.boxes()
-    val locations: Flow<List<String>> = dao.locations()
+    /** Last opened first. */
+    val boxes: Flow<List<BoxSummary>> = dao.boxes().map(::arrange)
     val stickers: Flow<List<StickerLink>> = dao.stickers()
     val bin: Flow<List<BinnedItem>> = dao.bin()
 
-    fun box(id: Long): Flow<BoxDetail?> = dao.box(id)
     fun itemsIn(boxId: Long): Flow<List<ItemSummary>> = dao.itemsIn(boxId)
     fun item(id: String): Flow<ItemRow?> = dao.item(id)
     fun history(itemId: String): Flow<List<HistoryEntry>> = dao.history(itemId)
@@ -84,50 +110,80 @@ class Inventory(
         write {
             dao.boxOfSticker(sticker.id.hex)?.let { return@write BoxLookup.Found(it) }
             val box = printedCode?.let { dao.boxWithCode(it) } ?: return@write BoxLookup.New
-            if (dao.stickersOnBox(box.id) > 0) return@write BoxLookup.CodeTaken(box.id, box.code)
-            link(sticker, box.id, box.code)
+            val code = checkNotNull(box.code)
+            if (dao.stickersOnBox(box.id) > 0) return@write BoxLookup.CodeTaken(box.id, code)
+            link(sticker, box.id, code)
             BoxLookup.Found(box.id)
         }
 
     suspend fun find(printedCode: String): BoxLookup =
         dao.boxWithCode(printedCode)?.let { BoxLookup.Found(it.id) } ?: BoxLookup.New
 
-    /** Returns the new box's ID, or null if its code was taken in the meantime. */
+    /**
+     * Returns the new box's ID, or null if its code was taken in the meantime.
+     *
+     * @param code null for a place, which then needs a name
+     */
     suspend fun createBox(
-        code: String,
+        code: String?,
         name: String = "",
-        location: String = "",
+        keptIn: KeptIn = KeptIn.Nothing,
         notes: String = "",
         sticker: ScannedCode? = null,
         photos: List<StoredPhoto> = emptyList(),
     ): Long? = write {
-        if (dao.boxWithCode(code) != null || sticker != null && dao.boxOfSticker(sticker.id.hex) != null) {
+        require(code != null || sticker == null && name.isNotBlank()) { "a place has a name and no sticker" }
+        if (code != null && dao.boxWithCode(code) != null || sticker != null && dao.boxOfSticker(sticker.id.hex) != null) {
             return@write null
         }
-        val id = dao.insertBox(
-            BoxRow(
-                code = code,
-                name = name.trim(),
-                locationId = locationId(location),
-                notes = notes.trim(),
-                coverPhotoId = null,
-                openedAt = now(),
-            ),
-        )
-        sticker?.let { link(it, id, code) }
+        val id = insertBox(code, name, parentId(keptIn), notes)
+        if (sticker != null && code != null) link(sticker, id, code)
         insertPhotos(PhotoOwner.Box(id), photos)
         id
     }
 
-    suspend fun updateBox(id: Long, name: String, location: String, notes: String) = write {
+    private suspend fun insertBox(code: String?, name: String, parentId: Long?, notes: String = "") = dao.insertBox(
+        BoxRow(
+            code = code,
+            name = name.trim(),
+            parentId = parentId,
+            notes = notes.trim(),
+            coverPhotoId = null,
+            openedAt = now(),
+        ),
+    )
+
+    private suspend fun parentId(keptIn: KeptIn): Long? = when (keptIn) {
+        KeptIn.Nothing -> null
+        is KeptIn.Box -> keptIn.id
+        is KeptIn.NewPlace -> {
+            val name = keptIn.name.trim()
+            require(name.isNotEmpty()) { "a place has a name" }
+            dao.outermostPlace(name) ?: insertBox(code = null, name, parentId = null)
+        }
+    }
+
+    suspend fun updateBox(id: Long, name: String, keptIn: KeptIn, notes: String) = write {
         val box = dao.boxRow(id) ?: return@write
-        dao.updateBox(box.copy(name = name.trim(), locationId = locationId(location), notes = notes.trim()))
+        val newName = name.trim()
+        require(box.code != null || newName.isNotEmpty()) { "a place has a name" }
+        val parentId = parentId(keptIn)
+        require(parentId == null || id !in withEverythingAround(parentId)) { "a box can't be inside itself" }
+        dao.updateBox(box.copy(name = newName, parentId = parentId, notes = notes.trim()))
+    }
+
+    /** The box itself, the box it is in, the box that one is in, and so on. */
+    private suspend fun withEverythingAround(boxId: Long): Set<Long> {
+        val found = mutableSetOf<Long>()
+        var next: Long? = boxId
+        while (next != null && found.add(next)) next = dao.boxRow(next)?.parentId
+        return found
     }
 
     /** Puts the box at the top of the recent list. */
     suspend fun opened(boxId: Long) = dao.touchBox(boxId, now())
 
-    /** Deletes a box that has no items, not even in the bin. Returns false if it does. */
+    /** Deletes a box that holds nothing, not even in the bin. Returns false if it does. */
     suspend fun deleteBox(id: Long): Boolean {
         val files = mutableListOf<String>()
         val deleted = write {
@@ -142,11 +198,6 @@ class Inventory(
 
     private suspend fun link(sticker: ScannedCode, boxId: Long, code: String) =
         dao.insertSticker(StickerRow(sticker.id.hex, boxId, code, sticker.payload.toByteArray()))
-
-    private suspend fun locationId(name: String): Long? {
-        val tidy = name.trim().ifEmpty { return null }
-        return dao.locationId(tidy) ?: dao.insertLocation(LocationRow(name = tidy))
-    }
 
     // Items
 
@@ -197,21 +248,30 @@ class Inventory(
         log(ItemAction.Edited, id)
     }
 
-    /** Moves items that aren't in [toBox] already. Returns null if there was nothing to move. */
-    suspend fun moveItems(ids: List<String>, toBox: Long): Move? = write {
-        val moving = dao.itemRows(ids).filter { it.boxId != toBox && it.removedAt == null }
-        if (moving.isEmpty()) return@write null
-        dao.updateItems(moving.map { it.copy(boxId = toBox) })
+    /** Moves items, and boxes with everything in them, unless they are in [toBox] already. */
+    suspend fun move(items: List<String>, boxes: List<Long>, toBox: Long): MoveResult = write {
+        val around = withEverythingAround(toBox)
+        if (boxes.any { it in around }) return@write MoveResult.IntoItself
+        val movingItems = dao.itemRows(items).filter { it.boxId != toBox && it.removedAt == null }
+        val movingBoxes = boxes.mapNotNull { dao.boxRow(it) }.filter { it.parentId != toBox }
+        if (movingItems.isEmpty() && movingBoxes.isEmpty()) return@write MoveResult.AlreadyThere
+
+        dao.updateItems(movingItems.map { it.copy(boxId = toBox) })
+        movingBoxes.forEach { dao.updateBox(it.copy(parentId = toBox)) }
         val at = now()
         val historyIds = dao.insertHistory(
-            moving.map { HistoryRow(itemId = it.id, action = ItemAction.Moved, fromBoxId = it.boxId, toBoxId = toBox, at = at) },
+            movingItems.map { HistoryRow(itemId = it.id, action = ItemAction.Moved, fromBoxId = it.boxId, toBoxId = toBox, at = at) },
         )
-        Move(moving.associate { it.id to it.boxId }, historyIds)
+        MoveResult.Moved(movingItems.associate { it.id to it.boxId }, movingBoxes.associate { it.id to it.parentId }, historyIds)
     }
 
-    /** Puts the items back and forgets that they ever moved. */
-    suspend fun undo(move: Move) = write {
-        dao.updateItems(dao.itemRows(move.from.keys.toList()).map { it.copy(boxId = move.from.getValue(it.id)) })
+    /** Puts everything back and forgets that it ever moved. */
+    suspend fun undo(move: MoveResult.Moved) = write {
+        dao.updateItems(dao.itemRows(move.items.keys.toList()).map { it.copy(boxId = move.items.getValue(it.id)) })
+        for ((id, parentId) in move.boxes) {
+            check(parentId == null || id !in withEverythingAround(parentId)) { "a box can't be inside itself" }
+            dao.boxRow(id)?.let { dao.updateBox(it.copy(parentId = parentId)) }
+        }
         dao.deleteHistory(move.historyIds)
     }
 

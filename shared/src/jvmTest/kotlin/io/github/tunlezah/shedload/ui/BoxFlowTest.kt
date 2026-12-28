@@ -13,10 +13,12 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import io.github.tunlezah.shedload.Moving
+import io.github.tunlezah.shedload.Errand
 import io.github.tunlezah.shedload.Navigator
 import io.github.tunlezah.shedload.Screen
+import io.github.tunlezah.shedload.data.BoxName
 import io.github.tunlezah.shedload.data.ItemAction
+import io.github.tunlezah.shedload.data.KeptIn
 import io.github.tunlezah.shedload.data.PhotoOwner
 import io.github.tunlezah.shedload.data.fakePhoto
 import io.github.tunlezah.shedload.photos.StoredPhoto
@@ -97,7 +99,7 @@ class BoxFlowTest {
 
     @Test
     fun thePhonesBackButtonEndsSelectingAndAsksBeforeLosingTyping() {
-        val box = app.box("N1", "Drill gear", "", "Hammer")
+        val box = app.box("N1", "Drill gear", null, "Hammer")
         app.run {
             tap("Drill gear")
             tap("Select")
@@ -105,7 +107,7 @@ class BoxFlowTest {
             see("Select")
             assertEquals(Screen.Box(box), app.current)
 
-            tap("Edit box N1")
+            tap("Edit Drill gear")
             type("Name", "Drills")
             phoneBack()
             see("Leave without saving?")
@@ -135,7 +137,7 @@ class BoxFlowTest {
 
     @Test
     fun removedItemsGoToTheBinAndComeBack() {
-        val box = app.box("N1", "Drill gear", "", "Hammer", "Saw")
+        val box = app.box("N1", "Drill gear", null, "Hammer", "Saw")
         app.run {
             tap("Drill gear")
             tap("Hammer")
@@ -161,7 +163,7 @@ class BoxFlowTest {
 
     @Test
     fun anItemsDetailsCanBeFilledInLater() {
-        val box = app.box("N1", "Drill gear", "", "Wood screw")
+        val box = app.box("N1", "Drill gear", null, "Wood screw")
         app.run {
             tap("Drill gear")
             tap("Wood screw")
@@ -183,14 +185,14 @@ class BoxFlowTest {
         app.box("N1", "Drill gear")
         app.run {
             tap("Drill gear")
-            tap("Edit box N1")
+            tap("Edit Drill gear")
             type("Name", "Drills")
             tap("Back")
             see("Leave without saving?")
             tap("Stay")
             tap("Save")
             see("Drills")
-            tap("Edit box N1")
+            tap("Edit Drills")
             tap("Back")
             see("Nothing listed yet")
         }
@@ -198,7 +200,7 @@ class BoxFlowTest {
 
     @Test
     fun tappingSaveTwiceLeavesOnlyTheForm() {
-        val box = app.box("N1", "Drill gear", "", "Hammer")
+        val box = app.box("N1", "Drill gear", null, "Hammer")
         app.run {
             tap("Drill gear")
             tap("Hammer")
@@ -209,7 +211,7 @@ class BoxFlowTest {
             waitForIdle()
             assertIs<Screen.Item>(app.current)
             tap("Back")
-            tap("Edit box N1")
+            tap("Edit Drill gear")
             type("Name", "Tools")
             onNode(hasText("Save")).performTouchInput { doubleClick() }
             see("Tools")
@@ -230,11 +232,11 @@ class BoxFlowTest {
         repeat(40) { number ->
             val form = Screen.NewBox("N$number", sticker = null)
             runOnUiThread { model.navigator.open(form) }
-            tapThreeTimes { model.createBox(form, "", "") }
+            tapThreeTimes { model.createBox(form, "", KeptIn.Nothing) }
             val box = assertIs<Screen.Box>(app.current)
             assertEquals(null, model.messages.currentSnackbarData?.visuals?.message)
 
-            tapThreeTimes { model.deleteBox(box.id, form.code) }
+            tapThreeTimes { model.deleteBox(BoxName(box.id, form.code, "")) }
             assertEquals(Screen.Home, app.current)
             waitUntil { model.messages.currentSnackbarData != null }
             assertEquals("Box N$number deleted", model.messages.currentSnackbarData?.visuals?.message)
@@ -248,10 +250,10 @@ class BoxFlowTest {
         app.box("N1", "Drill gear")
         app.run {
             tap("Drill gear")
-            tap("Edit box N1")
+            tap("Edit Drill gear")
             tap("Delete this box")
             tap("Delete")
-            see("Box N1 deleted")
+            see("Drill gear deleted")
             assertEquals(Screen.Home, app.current)
         }
     }
@@ -397,13 +399,15 @@ class BoxFlowTest {
 
     @Test
     fun openPagesSurviveAndroidStoppingTheApp() {
+        val move = Errand.Move(listOf("BCDF2345"), listOf(3), BoxName(1, "N1", ""))
         val pages = listOf(
             Screen.Home,
             Screen.Box(1),
             Screen.Item("BCDF2345"),
             Screen.Photos(PhotoOwner.Item("BCDF2345"), 4),
-            Screen.Scan(Moving(listOf("BCDF2345"), 1, "N1")),
-            Screen.NewBox("N2", "1216", Moving(listOf("BCDF2345"), 1, "N1"), listOf(StoredPhoto("a.jpg", 1))),
+            Screen.Scan(move),
+            Screen.Choose(Errand.PutInto(BoxName(2, null, "Shed"))),
+            Screen.NewBox("N2", "1216", move, listOf(StoredPhoto("a.jpg", 1))),
             Screen.TakePhotos(owner = null),
         )
         val before = Navigator().apply { pages.drop(1).forEach(::open) }
@@ -411,6 +415,14 @@ class BoxFlowTest {
         val after = Navigator()
         after.saver.restore(assertNotNull(saved))
         assertEquals(pages, after.backStack.toList())
+    }
+
+    @Test
+    fun pagesSavedByAnotherVersionOfTheAppOpenHomeInstead() {
+        val old = """[{"type":"${Screen.Home::class.qualifiedName}"},{"type":"a.page.that.is.gone"}]"""
+        val after = Navigator()
+        after.saver.restore(old)
+        assertEquals(listOf<Screen>(Screen.Home), after.backStack.toList())
     }
 
     private val quickAdd = hasSetTextAction() and hasText("Add an item")

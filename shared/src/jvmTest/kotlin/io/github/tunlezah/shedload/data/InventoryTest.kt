@@ -36,7 +36,7 @@ class InventoryTest {
     @Test
     fun aStickerFindsItsBoxOnceTheBoxExists() = runBlocking {
         assertEquals(BoxLookup.New, inventory.find(n1))
-        val box = assertNotNull(inventory.createBox("N1", "Drill gear", "Left wall, shelf 2", sticker = n1))
+        val box = assertNotNull(inventory.createBox("N1", "Drill gear", sticker = n1))
         assertEquals(BoxLookup.Found(box), inventory.find(n1))
         assertEquals(BoxLookup.New, inventory.find(n2))
     }
@@ -83,16 +83,15 @@ class InventoryTest {
     // Boxes
 
     @Test
-    fun locationsAreReusedWhateverTheirCase() = runBlocking {
-        val a = assertNotNull(inventory.createBox("N1", location = "Left wall, shelf 2"))
-        inventory.createBox("N2", location = " left wall, SHELF 2 ")
-        inventory.createBox("N3", location = "  ")
-        assertEquals(listOf("Left wall, shelf 2"), inventory.locations.first())
-        assertEquals(listOf(null, "Left wall, shelf 2", "Left wall, shelf 2"), inventory.boxes.first().map { it.location })
-
-        inventory.updateBox(a, "Drills", "Under the bench", "Heavy")
-        val changed = assertNotNull(inventory.box(a).first())
-        assertEquals(listOf("Drills", "Under the bench", "Heavy"), listOf(changed.name, changed.location, changed.notes))
+    fun editingChangesTheNameNotesAndWhereItIs() = runBlocking {
+        val shed = place("Right side shed")
+        val a = assertNotNull(inventory.createBox("N1", "Drills", KeptIn.Box(shed)))
+        inventory.updateBox(a, " Drill gear ", KeptIn.NewPlace("Under the bench"), " Heavy ")
+        assertEquals("Drill gear", box(a).label.name)
+        assertEquals("Heavy", box(a).notes)
+        assertEquals("In Under the bench", box(a).where)
+        inventory.updateBox(a, "Drill gear", KeptIn.Nothing, "")
+        assertNull(box(a).where)
     }
 
     @Test
@@ -113,7 +112,7 @@ class InventoryTest {
         val item = assertNotNull(inventory.addItem(box, "Hammer"))
         assertFalse(inventory.deleteBox(box))
         inventory.removeItems(listOf(item))
-        assertFalse(assertNotNull(inventory.box(box).first()).canDelete, "its item is still in the bin")
+        assertFalse(box(box).canDelete, "its item is still in the bin")
         assertFalse(inventory.deleteBox(box))
 
         test.clock += 31.days
@@ -121,6 +120,132 @@ class InventoryTest {
         assertTrue(inventory.deleteBox(box))
         assertEquals(BoxLookup.New, inventory.find(n1))
         assertFalse(FileSystem.SYSTEM.exists(test.photos.full(photo.fileName)))
+    }
+
+    // Boxes in boxes
+
+    @Test
+    fun aBoxKnowsEverythingItIsInFromTheNearestOutwards() = runBlocking {
+        val shed = place("Right side shed")
+        val toolBox = place("Grey tool box", KeptIn.Box(shed))
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(toolBox)))
+        assertEquals("In Grey tool box in Right side shed", box(tub).where)
+        assertEquals("In Right side shed", box(toolBox).where)
+        assertNull(box(shed).where)
+        assertTrue(box(tub).isDirectlyIn(toolBox))
+        assertTrue(box(tub).isIn(shed) && !box(tub).isDirectlyIn(shed))
+    }
+
+    @Test
+    fun aBoxCountsWhatIsInTheBoxesInsideIt() = runBlocking {
+        val shed = place("Right side shed")
+        val toolBox = place("Grey tool box", KeptIn.Box(shed))
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(toolBox)))
+        inventory.addItem(shed, "Rake")
+        inventory.addItem(toolBox, "Hammer")
+        inventory.addItem(tub, "Nails")
+        val lost = assertNotNull(inventory.addItem(tub, "Tacks"))
+        inventory.removeItems(listOf(lost))
+        assertEquals(listOf(2 to 3, 1 to 2, 0 to 1), listOf(shed, toolBox, tub).map { box(it).boxCount to box(it).itemCount })
+        assertEquals(listOf("Rake"), inventory.itemsIn(shed).first().map { it.name }, "its own items only")
+    }
+
+    @Test
+    fun aNewPlaceIsMadeWithTheBoxAndReusedWhateverItsCase() = runBlocking {
+        inventory.createBox("N1", keptIn = KeptIn.NewPlace("Right side shed"))
+        inventory.createBox("N2", keptIn = KeptIn.NewPlace(" right SIDE shed "))
+        assertEquals(listOf("In Right side shed", "In Right side shed"), listOf("N1", "N2").map { boxCalled(it).where })
+        assertEquals(3, inventory.boxes.first().size)
+    }
+
+    @Test
+    fun shelvesInDifferentShedsCanShareAName() = runBlocking {
+        val shelves = listOf("Left shed", "Right shed").map { place("Shelf 1", KeptIn.Box(place(it))) }
+        assertEquals(listOf("In Left shed", "In Right shed"), shelves.map { box(it).where })
+    }
+
+    @Test
+    fun aPlaceNeedsAName() = runBlocking {
+        val shed = place("Shed")
+        assertTrue(runCatching { inventory.createBox(code = null, name = "  ") }.isFailure)
+        assertTrue(runCatching { inventory.updateBox(shed, " ", KeptIn.Nothing, "") }.isFailure)
+        assertTrue(runCatching { inventory.createBox("N1", keptIn = KeptIn.NewPlace(" ")) }.isFailure)
+        assertEquals(listOf("Shed"), inventory.boxes.first().map { it.label.name })
+    }
+
+    @Test
+    fun movingABoxTakesEverythingInItAlong() = runBlocking {
+        val left = place("Left shed")
+        val right = place("Right shed")
+        val toolBox = place("Grey tool box", KeptIn.Box(left))
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(toolBox)))
+        val nails = assertNotNull(inventory.addItem(tub, "Nails"))
+        val rake = assertNotNull(inventory.addItem(left, "Rake"))
+
+        val moved = assertIs<MoveResult.Moved>(inventory.move(listOf(rake), listOf(toolBox), right))
+        assertEquals(1 to 1, moved.boxCount to moved.itemCount)
+        assertEquals("In Grey tool box in Right shed", box(tub).where)
+        assertEquals(0 to 0, box(left).boxCount to box(left).itemCount)
+        assertEquals(listOf(ItemAction.Added), actions(nails), "the nails are still in the same box")
+
+        inventory.undo(moved)
+        assertEquals("In Grey tool box in Left shed", box(tub).where)
+        assertEquals(listOf(rake), inventory.itemsIn(left).first().map { it.id })
+        assertEquals(listOf(ItemAction.Added), actions(rake))
+    }
+
+    @Test
+    fun undoPutsABoxThatWasInNothingBackInNothing() = runBlocking {
+        val shed = place("Shed")
+        val tub = assertNotNull(inventory.createBox("N1"))
+        inventory.undo(assertIs<MoveResult.Moved>(inventory.move(emptyList(), listOf(tub), shed)))
+        assertNull(box(tub).where)
+    }
+
+    @Test
+    fun aBoxNeverEndsUpInsideItself() = runBlocking {
+        val shed = place("Shed")
+        val toolBox = place("Grey tool box", KeptIn.Box(shed))
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(toolBox)))
+        val rake = assertNotNull(inventory.addItem(shed, "Rake"))
+        val before = inventory.boxes.first()
+
+        assertEquals(MoveResult.IntoItself, inventory.move(emptyList(), listOf(shed), shed))
+        assertEquals(MoveResult.IntoItself, inventory.move(listOf(rake), listOf(shed), tub), "nothing moves, not even the rake")
+        assertTrue(runCatching { inventory.updateBox(shed, "Shed", KeptIn.Box(tub), "") }.isFailure)
+        assertTrue(runCatching { inventory.updateBox(shed, "Shed", KeptIn.Box(shed), "") }.isFailure)
+        assertEquals(before, inventory.boxes.first())
+    }
+
+    @Test
+    fun aBoxThatHoldsABoxCantBeDeleted() = runBlocking {
+        val shed = place("Shed")
+        val tub = assertNotNull(inventory.createBox("N1", keptIn = KeptIn.Box(shed)))
+        assertFalse(box(shed).canDelete)
+        assertFalse(inventory.deleteBox(shed))
+        assertTrue(inventory.deleteBox(tub))
+        assertTrue(box(shed).canDelete)
+        assertTrue(inventory.deleteBox(shed))
+        assertEquals(emptyList(), inventory.boxes.first())
+    }
+
+    @Test
+    fun historyAndTheBinNameAPlace() = runBlocking {
+        val shed = place("Shed")
+        val tub = assertNotNull(inventory.createBox("N1", "Drill gear"))
+        val id = assertNotNull(inventory.addItem(shed, "Rake"))
+        inventory.move(listOf(id), emptyList(), tub)
+        val entry = inventory.history(id).first().first()
+        assertEquals(listOf("Shed", "N1"), listOf(entry.fromBox, entry.toBox))
+        inventory.move(listOf(id), emptyList(), shed)
+        inventory.removeItems(listOf(id))
+        assertEquals(null to "Shed", inventory.bin.first().single().let { it.boxCode to it.boxName })
+    }
+
+    @Test
+    fun aDamagedDatabaseWithALoopStillOpens() {
+        fun box(id: Long, parentId: Long) = BoxFacts(id, null, "$id", "", parentId, 1, hasItems = true, coverFile = null)
+        assertEquals(3, arrange(listOf(box(1, 2), box(2, 1), box(3, 1))).size)
     }
 
     // Items
@@ -175,11 +300,11 @@ class InventoryTest {
         val stays = assertNotNull(inventory.addItem(from, "Saw"))
         test.clock += 1.days
 
-        assertEquals(2, assertNotNull(inventory.moveItems(ids, to)).count)
+        assertEquals(2, assertIs<MoveResult.Moved>(inventory.move(ids, emptyList(), to)).itemCount)
         assertEquals(ids.toSet(), inventory.itemsIn(to).first().map { it.id }.toSet())
         assertEquals(listOf(stays), inventory.itemsIn(from).first().map { it.id })
         val entry = inventory.history(ids[0]).first().first()
-        assertEquals(listOf("N1", "N2"), listOf(entry.fromCode, entry.toCode))
+        assertEquals(listOf("N1", "N2"), listOf(entry.fromBox, entry.toBox))
         assertEquals(test.clock.now().toEpochMilliseconds(), entry.at)
     }
 
@@ -191,7 +316,7 @@ class InventoryTest {
         val ids = listOf(assertNotNull(inventory.addItem(a, "Hammer")), assertNotNull(inventory.addItem(b, "Saw")))
         val before = test.dao.itemRows(ids).toSet()
 
-        inventory.undo(assertNotNull(inventory.moveItems(ids, c)))
+        inventory.undo(assertIs<MoveResult.Moved>(inventory.move(ids, emptyList(), c)))
         assertEquals(before, test.dao.itemRows(ids).toSet())
         assertEquals(listOf(ItemAction.Added), actions(ids[0]))
     }
@@ -200,7 +325,7 @@ class InventoryTest {
     fun movingToTheSameBoxDoesNothing() = runBlocking {
         val box = assertNotNull(inventory.createBox("N1"))
         val id = assertNotNull(inventory.addItem(box, "Hammer"))
-        assertNull(inventory.moveItems(listOf(id), box))
+        assertEquals(MoveResult.AlreadyThere, inventory.move(listOf(id), emptyList(), box))
         assertEquals(listOf(ItemAction.Added), actions(id))
     }
 
@@ -208,7 +333,7 @@ class InventoryTest {
     fun movingToABoxThatDoesNotExistChangesNothing() = runBlocking {
         val box = assertNotNull(inventory.createBox("N1"))
         val id = assertNotNull(inventory.addItem(box, "Hammer"))
-        assertTrue(runCatching { inventory.moveItems(listOf(id), 999) }.isFailure)
+        assertTrue(runCatching { inventory.move(listOf(id), emptyList(), 999) }.isFailure)
         assertEquals(listOf(id), inventory.itemsIn(box).first().map { it.id })
         assertEquals(listOf(ItemAction.Added), actions(id))
     }
@@ -291,10 +416,10 @@ class InventoryTest {
     @Test
     fun aBoxWithFivePhotosAndThirtyItemsSurvivesARestart() = runBlocking {
         val photos = List(5) { assertNotNull(test.photos.save(fakePhoto("$it"))) }
-        val box = assertNotNull(inventory.createBox("N1", "Drill gear", "Left wall, shelf 2", "Heavy", n1, photos))
+        val box = assertNotNull(inventory.createBox("N1", "Drill gear", KeptIn.NewPlace("Left wall, shelf 2"), "Heavy", n1, photos))
         for (i in 1..30) inventory.addItem(box, "Item $i")
         suspend fun everything() = listOf(
-            inventory.box(box).first(),
+            inventory.boxes.first(),
             inventory.itemsIn(box).first(),
             inventory.photosOf(PhotoOwner.Box(box)).first(),
             inventory.find(n1),
@@ -316,6 +441,13 @@ class InventoryTest {
         List(50) { async { inventory.addItem(box, "Item $it") } }.awaitAll()
         assertEquals(50, inventory.itemsIn(box).first().size)
     }
+
+    private suspend fun place(name: String, keptIn: KeptIn = KeptIn.Nothing) =
+        assertNotNull(inventory.createBox(code = null, name, keptIn))
+
+    private suspend fun box(id: Long) = inventory.boxes.first().single { it.id == id }
+
+    private suspend fun boxCalled(code: String) = inventory.boxes.first().single { it.code == code }
 
     private suspend fun cover() = inventory.boxes.first().single().coverFile
 

@@ -29,6 +29,7 @@ import io.github.tunlezah.shedload.Screen
 import io.github.tunlezah.shedload.Shedload
 import io.github.tunlezah.shedload.ShedloadApp
 import io.github.tunlezah.shedload.ShedloadModel
+import io.github.tunlezah.shedload.data.KeptIn
 import io.github.tunlezah.shedload.data.TestInventory
 import io.github.tunlezah.shedload.scan.FramePoint
 import kotlin.time.Duration.Companion.milliseconds
@@ -83,8 +84,9 @@ class WholeApp : AutoCloseable {
             test()
         }
 
-    fun box(code: String, name: String = "", location: String = "", vararg items: String): Long = runBlocking {
-        val id = checkNotNull(inventory.createBox(code, name, location))
+    /** @param code null for a place */
+    fun box(code: String?, name: String = "", keptIn: Long? = null, vararg items: String): Long = runBlocking {
+        val id = checkNotNull(inventory.createBox(code, name, keptIn?.let { KeptIn.Box(it) } ?: KeptIn.Nothing))
         items.forEach { inventory.addItem(id, it) }
         id
     }

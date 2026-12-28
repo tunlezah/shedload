@@ -74,20 +74,34 @@ fun CodeTile(code: String?, modifier: Modifier = Modifier, side: Dp = 56.dp, sty
     }
 }
 
+/** What a place has instead of a [CodeTile]. */
+@Composable
+private fun PlaceTile(side: Dp) = Surface(
+    Modifier.size(side),
+    shape = RoundedCornerShape(side / 5),
+    color = MaterialTheme.colorScheme.secondaryContainer,
+) {
+    Icon(Icons.Place, contentDescription = null, Modifier.padding(side / 5))
+}
+
 private const val LONGEST_SHORT_CODE = 4
 
-/** Puts a box's code beside [text], or above it if a long code would leave the text no room. */
+/**
+ * Puts a box's code beside [text], or above it if a long code would leave the text no room.
+ *
+ * @param code null for a place
+ */
 @Composable
 fun CodeAnd(
-    code: String,
+    code: String?,
     modifier: Modifier = Modifier,
     side: Dp = 56.dp,
     style: TextStyle = MaterialTheme.typography.titleLarge,
     text: @Composable ColumnScope.() -> Unit,
 ) {
-    if (code.length <= LONGEST_SHORT_CODE) {
+    if (code == null || code.length <= LONGEST_SHORT_CODE) {
         Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            CodeTile(code, side = side, style = style)
+            if (code == null) PlaceTile(side) else CodeTile(code, side = side, style = style)
             Column(Modifier.weight(1f), content = text)
         }
     } else {

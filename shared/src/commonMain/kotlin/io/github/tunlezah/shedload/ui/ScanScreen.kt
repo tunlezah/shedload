@@ -49,7 +49,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.tunlezah.shedload.Moving
+import io.github.tunlezah.shedload.Errand
 import io.github.tunlezah.shedload.ScanQuestion
 import io.github.tunlezah.shedload.platform.CameraStatus
 import io.github.tunlezah.shedload.platform.ScanCamera
@@ -62,7 +62,8 @@ import io.github.tunlezah.shedload.scan.stickerAt
 import io.github.tunlezah.shedload.sticker.ScannedCode
 
 /**
- * @param moving what the scanned box will receive, or null when just opening a box
+ * @param errand what the scanned box is wanted for, or null when just opening one
+ * @param onList offers a list to choose from instead, during an errand
  * @param nameOf the printed code to show for a sticker, or null if nobody has typed one yet
  */
 @Composable
@@ -70,7 +71,7 @@ fun ScanScreen(
     camera: ScanCamera,
     decision: ScanDecision,
     question: ScanQuestion?,
-    moving: Moving?,
+    errand: Errand?,
     nameOf: (ScannedCode) -> String?,
     onFrame: (ScanFrame) -> Unit,
     onChoose: (ScannedCode) -> Unit,
@@ -78,6 +79,7 @@ fun ScanScreen(
     onUseUnknown: (String) -> Unit,
     onOpenTaken: () -> Unit,
     onKeepScanning: () -> Unit,
+    onList: () -> Unit,
     onBack: () -> Unit,
 ) {
     val access = camera.rememberAccess()
@@ -110,15 +112,22 @@ fun ScanScreen(
             }
         },
     ) {
-        if (moving != null) {
+        if (errand != null) {
             Text(
-                "Moving ${count(moving.items.size, "item")} out of ${moving.fromCode}",
+                when (errand) {
+                    is Errand.Move -> "Moving ${contents(errand.boxes.size, errand.items.size)} out of ${errand.from.short}"
+                    is Errand.PutInto -> "Putting a box into ${errand.box.short}"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (live) {
-            val looking = if (moving == null) LOOKING else LOOKING_FOR_NEW_BOX
+            val looking = when (errand) {
+                null -> LOOKING
+                is Errand.Move -> LOOKING_FOR_NEW_BOX
+                is Errand.PutInto -> LOOKING_FOR_BOX_TO_PUT_IN
+            }
             SteadyText(scanMessage(looking, decision.choices.size), listOf(looking, SEVERAL, STILL_THERE))
         } else {
             Text(problemMessage(access.status), style = MaterialTheme.typography.titleLarge)
@@ -127,6 +136,7 @@ fun ScanScreen(
             MainButton("Allow the camera", access::askOrOpenSettings, Modifier.fillMaxWidth())
         }
         QuietButton("Type the code instead", { typing = true }, Modifier.fillMaxWidth())
+        if (errand != null) QuietButton("Choose from a list", onList, Modifier.fillMaxWidth())
     }
 
     if (question is ScanQuestion.UnknownCode) {
@@ -136,7 +146,11 @@ fun ScanScreen(
             title = "Another sticker is already ${question.code}",
             text = "Box ${question.code} uses a different sticker, and two boxes can’t share a code. " +
                 "Two packs of the same type hold the same codes, so use a sticker with another code for this box.",
-            confirm = if (moving == null) "Open box ${question.code}" else "Move them to ${question.code}",
+            confirm = when (errand) {
+                null -> "Open box ${question.code}"
+                is Errand.Move -> "Move them to ${question.code}"
+                is Errand.PutInto -> "Put box ${question.code} in"
+            },
             dismiss = "Keep scanning",
             onConfirm = onOpenTaken,
             onDismiss = onKeepScanning,
@@ -160,6 +174,7 @@ private fun problemMessage(status: CameraStatus) = when (status) {
 
 private const val LOOKING = "Point the camera at a sticker"
 private const val LOOKING_FOR_NEW_BOX = "Point the camera at the box they are going into"
+private const val LOOKING_FOR_BOX_TO_PUT_IN = "Point the camera at the box that goes in"
 private const val SEVERAL = "More than one sticker. Tap the one you want."
 private const val STILL_THERE = "Still in view. Tap to open it again."
 

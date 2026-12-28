@@ -2,11 +2,13 @@ package io.github.tunlezah.shedload.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +36,7 @@ fun HomeScreen(
     onScan: () -> Unit,
     onTyped: (String) -> Unit,
     onOpen: (BoxSummary) -> Unit,
+    onAddPlace: () -> Unit,
     onBin: () -> Unit,
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
@@ -54,7 +57,7 @@ fun HomeScreen(
                 if (boxes?.isEmpty() == true) {
                     item {
                         Text(
-                            "Scan the sticker on a box to start filling it.",
+                            "Scan the sticker on a box to start filling it. A shed or shelf doesn’t need one: add it as a place.",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -67,7 +70,10 @@ fun HomeScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 Arrangement.spacedBy(12.dp),
             ) {
-                QuietButton("Type a code", { typing = true }, Modifier.fillMaxWidth())
+                Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+                    QuietButton("Type a code", { typing = true }, Modifier.weight(1f).fillMaxHeight())
+                    QuietButton("Add a place", onAddPlace, Modifier.weight(1f).fillMaxHeight())
+                }
                 MainButton("Scan a box", onScan, Modifier.fillMaxWidth(), Icons.Scan)
             }
         }
@@ -83,30 +89,3 @@ fun HomeScreen(
         )
     }
 }
-
-@Composable
-private fun BoxCard(box: BoxSummary, onClick: () -> Unit, modifier: Modifier) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth().heightIn(min = SmallestTarget),
-    ) {
-        Row(Modifier.padding(12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            CodeAnd(box.code, Modifier.weight(1f)) {
-                if (box.name.isNotEmpty()) Text(box.name, style = MaterialTheme.typography.titleLarge)
-                box.location?.let {
-                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    count(box.itemCount, "item"),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            box.coverFile?.let { Thumbnail(it, side = 72.dp) }
-        }
-    }
-}
-
-fun count(number: Int, thing: String) = if (number == 1) "1 $thing" else "$number ${thing}s"

@@ -8,9 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
-import io.github.tunlezah.shedload.Moving
+import io.github.tunlezah.shedload.Errand
+import io.github.tunlezah.shedload.Screen
 import io.github.tunlezah.shedload.data.BinnedItem
-import io.github.tunlezah.shedload.data.BoxDetail
+import io.github.tunlezah.shedload.data.BoxName
 import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.HistoryEntry
 import io.github.tunlezah.shedload.data.ItemAction
@@ -63,16 +64,23 @@ class ScreenPictures {
             draw("$name-$variant", dark, fontScale, sideways, content)
 
         val messages = SnackbarHostState()
-        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}) }
-        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}) }
+        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}) }
+        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}) }
         draw("home-message") {
-            HomeScreen(boxes, 0, messages, {}, {}, {}, {})
+            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {})
             LaunchedEffect(Unit) { messages.showSnackbar("2 items moved out of N1", "Undo") }
         }
         draw("box") { Box(items, rows) }
         draw("box-empty") { Box(emptyList(), emptyList()) }
-        draw("new-box") { NewBoxScreen("N1", 0, photos, true, listOf("Left wall, shelf 2", "Under the bench"), {}, { _, _ -> }, {}) }
-        draw("edit-box") { EditBoxScreen(box, listOf("Under the bench"), { _, _, _ -> }, {}, {}) }
+        draw("shed") { Box(items.take(2), rows.take(1), shed, boxes.take(2)) }
+        draw("shed-empty") { Box(emptyList(), emptyList(), shed) }
+        draw("choose") { ChooseBoxScreen("Where to?", boxes, {}, {}, {}) }
+        draw("choose-nothing") { ChooseBoxScreen("Kept in", emptyList(), {}, {}, {}, {}) }
+        draw("new-place") { NewBoxScreen(Screen.NewBox(code = null), true, boxes, {}, { _, _ -> }, {}) }
+        draw("edit-place") { EditBoxScreen(shed, boxes, { _, _, _ -> }, {}, {}) }
+        draw("scan-put-in") { Scan(CameraStatus.Allowed, ScanDecision.Nothing, Errand.PutInto(shed.label)) }
+        draw("new-box") { NewBoxScreen(Screen.NewBox("N1", errand = Errand.PutInto(shed.label), photos = photos), true, boxes, {}, { _, _ -> }, {}) }
+        draw("edit-box") { EditBoxScreen(box, boxes + summary(5, null, "Grey tool box", listOf(shedName), 1, 14, null), { _, _, _ -> }, {}, {}) }
         draw("item") { ItemScreen(item, box, rows.take(1), history, {}, {}, {}, {}, {}, {}, {}) }
         draw("edit-item") { EditItemScreen(item, {}, {}) }
         draw("bin") { BinScreen(binned, messages, {}, {}) }
@@ -83,18 +91,26 @@ class ScreenPictures {
         }
         draw("scan-two") { Scan(CameraStatus.Allowed, twoStickers()) }
         draw("scan-sideways", sideways = true) { Scan(CameraStatus.Allowed, twoStickers()) }
-        draw("scan-moving") { Scan(CameraStatus.Allowed, ScanDecision.Nothing, Moving(listOf("a", "b"), 1, "N1")) }
+        draw("scan-moving") { Scan(CameraStatus.Allowed, ScanDecision.Nothing, Errand.Move(listOf("a", "b"), listOf(2), box.label)) }
         draw("scan-not-allowed") { Scan(CameraStatus.NotAllowed, ScanDecision.Nothing) }
     }
 
     // Made-up contents
 
+    private val shedName = BoxName(4, null, "Right side shed")
+    private val toolBoxName = BoxName(5, null, "Grey tool box")
+
+    private fun summary(id: Long, code: String?, name: String, inside: List<BoxName>, boxes: Int, items: Int, cover: String?) =
+        BoxSummary(BoxName(id, code, name), "", inside, boxes, items, cover, canDelete = false)
+
     private val boxes = listOf(
-        BoxSummary(1, "N1", "Drill gear", "Left wall, shelf 2", 14, photos[0].fileName),
-        BoxSummary(2, "N2", "", null, 1, null),
-        BoxSummary(3, "GARAGE-TOP-1", "Camping and everything for the lake", "Behind the mower", 230, photos[1].fileName),
+        summary(1, "N1", "Drill gear", listOf(toolBoxName, shedName), 0, 14, photos[0].fileName),
+        summary(2, "N2", "", emptyList(), 0, 1, null),
+        summary(4, null, "Right side shed", emptyList(), 12, 340, photos[2].fileName),
+        summary(3, "GARAGE-TOP-1", "Camping and everything for the lake", listOf(shedName), 0, 230, photos[1].fileName),
     )
-    private val box = BoxDetail(1, "N1", "Drill gear", "Left wall, shelf 2", "Too heavy for the top shelf", canDelete = true)
+    private val box = boxes[0].copy(notes = "Too heavy for the top shelf", canDelete = true)
+    private val shed = boxes[2].copy(canDelete = true)
     private val items = listOf(
         ItemSummary("a", "Cordless drill", 1, "each", "Makita DF333D", "12 V", photos[2].fileName),
         ItemSummary("b", "Drill battery", 2, "each", "", "", null),
@@ -111,11 +127,21 @@ class ScreenPictures {
         HistoryEntry(2, ItemAction.Moved, "N2", "N1", NOW - 86_400_000),
         HistoryEntry(1, ItemAction.Added, null, "N2", NOW - 9 * 86_400_000),
     )
-    private val binned = listOf(BinnedItem("x", "Broken torch", "N1", NOW), BinnedItem("y", "Rusty hinge", "N2", NOW))
+    private val binned = listOf(
+        BinnedItem("x", "Broken torch", "N1", "Drill gear", NOW),
+        BinnedItem("y", "Rusty hinge", null, "Right side shed", NOW),
+    )
 
     @Composable
-    private fun Box(items: List<ItemSummary>, photos: List<PhotoRow>) =
-        BoxScreen(box, items, photos, remember { SnackbarHostState() }, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun Box(
+        items: List<ItemSummary>,
+        photos: List<PhotoRow>,
+        box: BoxSummary = this.box,
+        boxes: List<BoxSummary> = emptyList(),
+    ) = BoxScreen(
+        box, boxes, items, photos, remember { SnackbarHostState() },
+        {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {},
+    )
 
     private val positions = arrayOf(
         TestStickers.n1.bytes to FramePoint(400f, 350f),
@@ -128,10 +154,10 @@ class ScreenPictures {
     }
 
     @Composable
-    private fun Scan(status: CameraStatus, decision: ScanDecision, moving: Moving? = null) {
+    private fun Scan(status: CameraStatus, decision: ScanDecision, errand: Errand? = null) {
         val camera = remember { FakeCamera(status) }
         ScanScreen(
-            camera, decision, null, moving, { (it as? ScannedCode.Inabox)?.printedCode }, {}, {}, {}, {}, {}, {}, {},
+            camera, decision, null, errand, { (it as? ScannedCode.Inabox)?.printedCode }, {}, {}, {}, {}, {}, {}, {}, {},
         )
         // The camera opens a frame after the screen does.
         LaunchedEffect(camera) {

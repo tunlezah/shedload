@@ -1,5 +1,6 @@
 package io.github.tunlezah.shedload.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -135,6 +136,20 @@ fun ChoiceField(label: String, value: String, choices: List<String>, onChange: (
                 )
             }
         }
+    }
+}
+
+/** Looks like the other fields, but opens a page to choose from. */
+@Composable
+fun PickField(label: String, value: String, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    shape = MaterialTheme.shapes.medium,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = Modifier.fillMaxWidth().heightIn(min = SmallestTarget),
+) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

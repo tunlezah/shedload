@@ -1,5 +1,6 @@
 package io.github.tunlezah.shedload.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
@@ -42,25 +45,28 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import io.github.tunlezah.shedload.data.BoxDetail
+import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.ItemSummary
 import io.github.tunlezah.shedload.data.LONGEST_NAME
 import io.github.tunlezah.shedload.data.PhotoRow
 import io.github.tunlezah.shedload.data.amount
 import kotlinx.coroutines.flow.collectLatest
 
-/** The row with the number of items, after the buttons, photos and title. Items start below it. */
+/** The row that says how much is in the box, after the buttons, photos and title. */
 private const val COUNT_ROW = 3
 
 @Composable
 fun BoxScreen(
-    box: BoxDetail,
+    box: BoxSummary,
+    boxes: List<BoxSummary>,
     items: List<ItemSummary>,
     photos: List<PhotoRow>,
     messages: SnackbarHostState,
     onAddItem: (String) -> Unit,
     onOpenItem: (String) -> Unit,
-    onMove: (List<String>) -> Unit,
+    onOpenBox: (Long) -> Unit,
+    onPutBoxIn: () -> Unit,
+    onMove: (items: List<String>, boxes: List<Long>) -> Unit,
     onRemove: (List<String>) -> Unit,
     onOpenPhoto: (PhotoRow) -> Unit,
     onAddPhotos: () -> Unit,
@@ -70,16 +76,21 @@ fun BoxScreen(
 ) {
     var selecting by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pickedBoxes by rememberSaveable { mutableStateOf(emptyList<Long>()) }
     val selected = items.map { it.id }.filter { it in picked }
+    val selectedBoxes = boxes.map { it.id }.filter { it in pickedBoxes }
+    val selectedText = contents(selectedBoxes.size, selected.size)
     var adding by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
+    val isEmpty = boxes.isEmpty() && items.isEmpty()
 
     // Shows each new item, which the photos and the keyboard would otherwise hide. The item appears
     // only once it is saved, and the keyboard takes a moment to open, so this follows both.
-    LaunchedEffect(adding) {
+    val newestItem = if (boxes.isEmpty()) COUNT_ROW else COUNT_ROW + 1 + boxes.size
+    LaunchedEffect(adding, newestItem) {
         if (adding) {
             snapshotFlow { list.layoutInfo.run { totalItemsCount to viewportSize.height } }
-                .collectLatest { list.animateScrollToItem(COUNT_ROW) }
+                .collectLatest { list.animateScrollToItem(newestItem) }
         }
     }
 
@@ -91,7 +102,11 @@ fun BoxScreen(
     fun stopSelecting() {
         selecting = false
         picked = emptyList()
+        pickedBoxes = emptyList()
     }
+
+    fun toggle(id: String) = if (id in picked) picked -= id else picked += id
+    fun toggle(id: Long) = if (id in pickedBoxes) pickedBoxes -= id else pickedBoxes += id
     OnPhoneBack(enabled = selecting, ::stopSelecting)
 
     Surface(Modifier.fillMaxSize()) {
@@ -101,9 +116,9 @@ fun BoxScreen(
                 state = list,
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             ) {
-                item { TopRow(onBack) { RoundButton(Icons.Edit, "Edit box ${box.code}", onEdit) } }
+                item { TopRow(onBack) { RoundButton(Icons.Edit, "Edit ${box.label.title}", onEdit) } }
                 item { PhotoPager(photos, onOpenPhoto, onAddPhotos, Modifier.padding(top = 12.dp)) }
-                item { BoxTitle(box, Modifier.padding(top = 20.dp)) }
+                item { BoxTitle(box, onOpenBox, onPutBoxIn, Modifier.padding(top = 20.dp)) }
                 item {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = SmallestTarget),
@@ -111,12 +126,12 @@ fun BoxScreen(
                         Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (items.isEmpty()) "Nothing listed yet" else count(items.size, "item"),
+                            if (isEmpty) "Nothing listed yet" else contents(boxes.size, items.size),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics { heading() },
+                            modifier = Modifier.weight(1f).semantics { heading() },
                         )
-                        if (items.isNotEmpty()) {
+                        if (!isEmpty) {
                             TextButton(
                                 { if (selecting) stopSelecting() else startSelecting() },
                                 Modifier.heightIn(min = SmallestTarget),
@@ -124,19 +139,26 @@ fun BoxScreen(
                         }
                     }
                 }
+                items(boxes, key = { "box ${it.id}" }) { inner ->
+                    BoxCard(
+                        inner,
+                        onClick = { if (selecting) toggle(inner.id) else onOpenBox(inner.id) },
+                        Modifier.animateItem().padding(vertical = 4.dp),
+                        showWhere = false,
+                        selected = if (selecting) inner.id in pickedBoxes else null,
+                        onLongClick = {
+                            startSelecting()
+                            if (inner.id !in pickedBoxes) pickedBoxes += inner.id
+                        },
+                    )
+                }
                 itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
                     Column(Modifier.animateItem()) {
                         if (index > 0) HorizontalDivider()
                         ItemLine(
                             item = item,
                             selected = if (selecting) item.id in picked else null,
-                            onClick = {
-                                when {
-                                    !selecting -> onOpenItem(item.id)
-                                    item.id in picked -> picked -= item.id
-                                    else -> picked += item.id
-                                }
-                            },
+                            onClick = { if (selecting) toggle(item.id) else onOpenItem(item.id) },
                             onLongClick = {
                                 startSelecting()
                                 if (item.id !in picked) picked += item.id
@@ -148,24 +170,28 @@ fun BoxScreen(
             Messages(messages)
             if (selecting) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(12.dp)) {
-                    QuietButton(
-                        "Remove",
-                        {
-                            onRemove(selected)
-                            stopSelecting()
-                        },
-                        Modifier.fillMaxWidth(),
-                        enabled = selected.isNotEmpty(),
-                    )
+                    // Only items go to the bin. A box is deleted from its own page, once it is empty.
+                    if (selectedBoxes.isEmpty()) {
+                        QuietButton(
+                            "Remove",
+                            {
+                                onRemove(selected)
+                                stopSelecting()
+                            },
+                            Modifier.fillMaxWidth(),
+                            enabled = selected.isNotEmpty(),
+                        )
+                    }
+                    val any = selected.isNotEmpty() || selectedBoxes.isNotEmpty()
                     MainButton(
-                        if (selected.isEmpty()) "Move" else "Move ${count(selected.size, "item")}",
+                        if (any) "Move $selectedText" else "Move",
                         {
-                            onMove(selected)
+                            onMove(selected, selectedBoxes)
                             stopSelecting()
                         },
                         Modifier.fillMaxWidth(),
                         Icons.Scan,
-                        enabled = selected.isNotEmpty(),
+                        enabled = any,
                     )
                 }
             } else {
@@ -182,19 +208,28 @@ fun BoxScreen(
 }
 
 @Composable
-private fun BoxTitle(box: BoxDetail, modifier: Modifier) {
+private fun BoxTitle(box: BoxSummary, onOpenBox: (Long) -> Unit, onPutBoxIn: () -> Unit, modifier: Modifier) {
     Column(modifier, Arrangement.spacedBy(12.dp)) {
         CodeAnd(box.code, side = 64.dp, style = MaterialTheme.typography.headlineSmall) {
             Text(
-                box.name.ifEmpty { "Box ${box.code}" },
+                box.label.title,
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.semantics { heading() },
             )
-            box.location?.let {
-                Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            box.where?.let { where ->
+                Text(
+                    where,
+                    Modifier
+                        .clickable(onClickLabel = "Open ${box.inside.first().title}") { onOpenBox(box.inside.first().id) }
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
         if (box.notes.isNotEmpty()) Text(box.notes, style = MaterialTheme.typography.bodyLarge)
+        QuietButton("Put a box in here", onPutBoxIn)
     }
 }
 

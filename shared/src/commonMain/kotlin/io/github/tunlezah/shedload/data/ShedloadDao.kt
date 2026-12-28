@@ -16,32 +16,27 @@ private const val COVER = """
 interface ShedloadDao {
     // Boxes
 
+    /** Last opened first. */
     @Query(
         """
-        SELECT box.id, box.code, box.name, location.name AS location,
+        SELECT id, code, name, notes, parentId,
             (SELECT COUNT(*) FROM item WHERE item.boxId = box.id AND removedAt IS NULL) AS itemCount,
+            EXISTS (SELECT 1 FROM item WHERE item.boxId = box.id) AS hasItems,
             $COVER AS coverFile
-        FROM box LEFT JOIN location ON location.id = box.locationId
-        ORDER BY box.openedAt DESC, box.id DESC
+        FROM box ORDER BY openedAt DESC, id DESC
         """,
     )
-    fun boxes(): Flow<List<BoxSummary>>
-
-    @Query(
-        """
-        SELECT box.id, box.code, box.name, location.name AS location, box.notes,
-            NOT EXISTS (SELECT 1 FROM item WHERE item.boxId = box.id) AS canDelete
-        FROM box LEFT JOIN location ON location.id = box.locationId
-        WHERE box.id = :id
-        """,
-    )
-    fun box(id: Long): Flow<BoxDetail?>
+    fun boxes(): Flow<List<BoxFacts>>
 
     @Query("SELECT * FROM box WHERE id = :id")
     suspend fun boxRow(id: Long): BoxRow?
 
     @Query("SELECT * FROM box WHERE code = :code")
     suspend fun boxWithCode(code: String): BoxRow?
+
+    /** Finds a place that isn't in anything, whatever its case. */
+    @Query("SELECT id FROM box WHERE code IS NULL AND parentId IS NULL AND name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun outermostPlace(name: String): Long?
 
     @Insert
     suspend fun insertBox(box: BoxRow): Long
@@ -52,12 +47,18 @@ interface ShedloadDao {
     @Query("UPDATE box SET openedAt = :now WHERE id = :id")
     suspend fun touchBox(id: Long, now: Long)
 
-    @Query("DELETE FROM box WHERE id = :id AND NOT EXISTS (SELECT 1 FROM item WHERE boxId = :id)")
+    @Query(
+        """
+        DELETE FROM box WHERE id = :id
+            AND NOT EXISTS (SELECT 1 FROM item WHERE boxId = :id)
+            AND NOT EXISTS (SELECT 1 FROM box AS held WHERE held.parentId = :id)
+        """,
+    )
     suspend fun deleteUnusedBox(id: Long): Int
 
     // Stickers
 
-    @Query("SELECT stickerId, boxId, box.code AS boxCode FROM sticker JOIN box ON box.id = sticker.boxId")
+    @Query("SELECT stickerId, boxId, printedCode AS boxCode FROM sticker")
     fun stickers(): Flow<List<StickerLink>>
 
     @Query("SELECT boxId FROM sticker WHERE stickerId = :stickerId")
@@ -68,17 +69,6 @@ interface ShedloadDao {
 
     @Insert
     suspend fun insertSticker(sticker: StickerRow)
-
-    // Locations
-
-    @Query("SELECT name FROM location ORDER BY name")
-    fun locations(): Flow<List<String>>
-
-    @Query("SELECT id FROM location WHERE name = :name")
-    suspend fun locationId(name: String): Long?
-
-    @Insert
-    suspend fun insertLocation(location: LocationRow): Long
 
     // Items
 
@@ -106,7 +96,7 @@ interface ShedloadDao {
 
     @Query(
         """
-        SELECT item.id, item.name, box.code AS boxCode, item.removedAt
+        SELECT item.id, item.name, box.code AS boxCode, box.name AS boxName, item.removedAt
         FROM item JOIN box ON box.id = item.boxId
         WHERE item.removedAt IS NOT NULL ORDER BY item.removedAt DESC, item.name
         """,
@@ -152,7 +142,8 @@ interface ShedloadDao {
 
     @Query(
         """
-        SELECT history.id, history.`action`, source.code AS fromCode, target.code AS toCode, history.at
+        SELECT history.id, history.`action`, history.at,
+            COALESCE(source.code, source.name) AS fromBox, COALESCE(target.code, target.name) AS toBox
         FROM history
         LEFT JOIN box AS source ON source.id = history.fromBoxId
         LEFT JOIN box AS target ON target.id = history.toBoxId

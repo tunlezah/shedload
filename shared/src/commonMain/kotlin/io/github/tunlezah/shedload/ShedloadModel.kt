@@ -9,9 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxLookup
+import io.github.tunlezah.shedload.data.BoxName
 import io.github.tunlezah.shedload.data.Inventory
 import io.github.tunlezah.shedload.data.ItemDetails
+import io.github.tunlezah.shedload.data.KeptIn
+import io.github.tunlezah.shedload.data.MoveResult
 import io.github.tunlezah.shedload.data.PhotoOwner
 import io.github.tunlezah.shedload.data.StickerLink
 import io.github.tunlezah.shedload.photos.IncomingPhoto
@@ -21,6 +25,7 @@ import io.github.tunlezah.shedload.scan.ScanDecision
 import io.github.tunlezah.shedload.scan.ScanFrame
 import io.github.tunlezah.shedload.sticker.ScannedCode
 import io.github.tunlezah.shedload.sticker.StickerReader
+import io.github.tunlezah.shedload.ui.contents
 import io.github.tunlezah.shedload.ui.count
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -71,19 +76,20 @@ class ShedloadModel(
 
     // Scanning
 
-    fun startScan(moving: Moving? = null) {
+    fun startScan(errand: Errand? = null) {
         stopScan()
         // Move on from a box page, so that scanning box after box doesn't build up a pile of them.
-        if (moving == null && navigator.current is Screen.Box) navigator.back()
-        navigator.open(Screen.Scan(moving))
+        if (errand == null && navigator.current is Screen.Box) navigator.back()
+        navigator.open(Screen.Scan(errand))
     }
 
     fun onFrame(frame: ScanFrame) {
         val scan = navigator.current as? Screen.Scan ?: return
         if (question != null || lookUp?.isActive == true) return
-        // The box the items are leaving is usually right there. It can't be where they are going.
+        // The box that things are leaving is usually right there. It can't be where they are going.
+        val ignored = scan.errand?.notThese.orEmpty()
         decision = decider.onFrame(frame, started.elapsedNow().inWholeMilliseconds) { sticker ->
-            scan.moving != null && links[sticker.hex]?.boxId == scan.moving.fromBox
+            links[sticker.hex]?.boxId in ignored
         }
         val found = decision.open ?: return
         app.buzzer.buzz()
@@ -137,7 +143,7 @@ class ShedloadModel(
                 is BoxLookup.Found -> arrive(result.boxId)
                 is BoxLookup.CodeTaken -> question = ScanQuestion.CodeTaken(result.boxId, result.code)
                 BoxLookup.New -> if (printedCode != null) {
-                    go(Screen.NewBox(printedCode, sticker?.payload?.hex(), (from as? Screen.Scan)?.moving))
+                    navigator.arrive(Screen.NewBox(printedCode, sticker?.payload?.hex(), from.errand))
                 } else if (sticker is ScannedCode.Other) {
                     question = ScanQuestion.UnknownCode(sticker)
                 }
@@ -145,16 +151,19 @@ class ShedloadModel(
         }
     }
 
-    /** Opens the box, and puts the items being moved into it first. */
-    private fun arrive(boxId: Long) {
-        val moving = (navigator.current as? Screen.Scan)?.moving
-        go(Screen.Box(boxId))
-        if (moving != null) move(moving, boxId)
-    }
-
-    /** The new page takes the camera's place, so Back never lands on a scan that reopens it. */
-    private fun go(screen: Screen) {
-        if (navigator.current is Screen.Scan) navigator.replace(screen) else navigator.open(screen)
+    /** The person has picked a box, by its sticker, its code or its name. */
+    fun arrive(boxId: Long) {
+        when (val errand = navigator.current.errand) {
+            null -> navigator.arrive(Screen.Box(boxId))
+            is Errand.Move -> {
+                navigator.arrive(Screen.Box(boxId))
+                move(errand, boxId)
+            }
+            is Errand.PutInto -> {
+                navigator.arrive(Screen.Box(errand.box.id))
+                putInto(errand.box, boxId)
+            }
+        }
     }
 
     // Boxes
@@ -165,23 +174,29 @@ class ShedloadModel(
 
     fun opened(boxId: Long) = save({ opened(boxId) })
 
-    fun createBox(form: Screen.NewBox, name: String, location: String) = once("make ${form.code}") {
+    /** @param name already typed, when it comes from a search that found nothing */
+    fun startPlace(errand: Errand? = null, name: String = "") =
+        navigator.arrive(Screen.NewBox(code = null, errand = errand, name = name))
+
+    fun createBox(form: Screen.NewBox, name: String, keptIn: KeptIn) = once("make ${form.code}") {
+        // The form can still be tapped while it fades away, after the box was made.
+        fun isOpen() = navigator.current.let { it is Screen.NewBox && it.code == form.code }
+        if (!isOpen()) return@once Job().apply { complete() }
         save({
             createBox(
                 code = form.code,
                 name = name,
-                location = location,
+                keptIn = keptIn,
                 sticker = form.sticker?.let { StickerReader.read(it.decodeHex().toByteArray()) },
                 photos = form.photos,
             )
         }) { boxId ->
-            // The form can still be tapped while it fades away, after the box was made.
-            if ((navigator.current as? Screen.NewBox)?.code != form.code) return@save
+            if (!isOpen()) return@save
             if (boxId == null) {
                 say("Box ${form.code} already exists")
             } else {
                 navigator.replace(Screen.Box(boxId))
-                form.moving?.let { move(it, boxId) }
+                (form.errand as? Errand.Move)?.let { move(it, boxId) }
             }
         }
     }
@@ -196,17 +211,18 @@ class ShedloadModel(
         app.scope.launch { app.photos.delete(photos.map { it.fileName }) }
     }
 
-    fun saveBox(id: Long, name: String, location: String, notes: String) {
-        save({ updateBox(id, name, location, notes) }) { navigator.leave(Screen.EditBox(id)) }
+    fun saveBox(id: Long, name: String, keptIn: KeptIn, notes: String) {
+        save({ updateBox(id, name, keptIn, notes) }) { navigator.leave(Screen.EditBox(id)) }
     }
 
-    fun deleteBox(id: Long, code: String) = once("delete $id") {
+    fun deleteBox(box: BoxName) = once("delete ${box.id}") {
+        val id = box.id
         save({ deleteBox(id) }) { deleted ->
             if (deleted) {
                 navigator.close { it == Screen.Box(id) || it == Screen.EditBox(id) || (it as? Screen.TakePhotos)?.owner == PhotoOwner.Box(id) }
-                say("Box $code deleted")
+                say("${box.title} deleted")
             } else if (navigator.current == Screen.EditBox(id)) {
-                say("Box $code isn’t empty, so it can’t be deleted")
+                say("${box.title} isn’t empty, so it can’t be deleted")
             }
         }
     }
@@ -222,16 +238,22 @@ class ShedloadModel(
         say("${count(ids.size, "item")} removed", "Undo") { save({ restoreItems(ids) }) }
     }
 
-    fun restoreItem(id: String, name: String, boxCode: String) = save({ restoreItems(listOf(id)) }) {
-        say("$name is back in $boxCode")
+    fun restoreItem(item: BinnedItem) = save({ restoreItems(listOf(item.id)) }) {
+        say("${item.name} is back in ${item.boxCode ?: item.boxName}")
     }
 
-    private fun move(moving: Moving, toBox: Long) = save({ moveItems(moving.items, toBox) }) { move ->
-        if (move == null) {
-            say("Already in this box")
-        } else {
-            say("${count(move.count, "item")} moved out of ${moving.fromCode}", "Undo") { save({ undo(move) }) }
-        }
+    private fun move(errand: Errand.Move, toBox: Long) = save({ move(errand.items, errand.boxes, toBox) }) { result ->
+        report(result) { "${contents(it.boxCount, it.itemCount)} moved out of ${errand.from.short}" }
+    }
+
+    private fun putInto(box: BoxName, boxId: Long) = save({ move(emptyList(), listOf(boxId), box.id) }) { result ->
+        report(result) { "1 box moved in here" }
+    }
+
+    private fun report(result: MoveResult, describe: (MoveResult.Moved) -> String) = when (result) {
+        is MoveResult.Moved -> say(describe(result), "Undo") { save({ undo(result) }) }
+        MoveResult.AlreadyThere -> say("Already in here")
+        MoveResult.IntoItself -> say("A box can’t go inside itself, or inside a box that it holds")
     }
 
     // Photos

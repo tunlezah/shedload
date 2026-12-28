@@ -21,9 +21,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.PhotoOwner
 import io.github.tunlezah.shedload.ui.BinScreen
 import io.github.tunlezah.shedload.ui.BoxScreen
+import io.github.tunlezah.shedload.ui.ChooseBoxScreen
 import io.github.tunlezah.shedload.ui.EditBoxScreen
 import io.github.tunlezah.shedload.ui.EditItemScreen
 import io.github.tunlezah.shedload.ui.HomeScreen
@@ -84,6 +86,7 @@ private fun screens(
             onScan = model::startScan,
             onTyped = model::openTyped,
             onOpen = { model.openBox(it.id) },
+            onAddPlace = model::startPlace,
             onBin = { navigator.open(Screen.Bin) },
         )
     }
@@ -93,7 +96,7 @@ private fun screens(
             camera = app.camera,
             decision = model.decision,
             question = model.question,
-            moving = screen.moving,
+            errand = screen.errand,
             nameOf = model::nameOf,
             onFrame = model::onFrame,
             onChoose = model::choose,
@@ -101,39 +104,57 @@ private fun screens(
             onUseUnknown = model::useUnknownCode,
             onOpenTaken = model::openTaken,
             onKeepScanning = model::keepScanning,
+            onList = { screen.errand?.let { navigator.open(Screen.Choose(it)) } },
+            onBack = navigator::back,
+        )
+    }
+
+    entry<Screen.Choose> { screen ->
+        val boxes by latest { inventory.boxes }
+        ChooseBoxScreen(
+            title = when (screen.errand) {
+                is Errand.Move -> "Where to?"
+                is Errand.PutInto -> "What goes in here?"
+            },
+            boxes = boxes?.let(screen.errand::candidates),
+            // Once the page has changed, a second tap would open the box instead.
+            onChoose = { if (navigator.current == screen) model.arrive(it.id) },
+            onNewPlace = { model.startPlace(screen.errand, it) },
             onBack = navigator::back,
         )
     }
 
     // The photos in this key change while the form is open, so it can't identify the page.
-    entry<Screen.NewBox>(clazzContentKey = { "NewBox ${it.sticker ?: it.code}" }) { screen ->
-        val locations by latest { inventory.locations }
+    entry<Screen.NewBox>(clazzContentKey = { "NewBox ${it.sticker ?: it.code ?: it.name}" }) { screen ->
+        val boxes by latest { inventory.boxes }
         NewBoxScreen(
-            code = screen.code,
-            moving = screen.moving?.items.orEmpty().size,
-            photos = screen.photos,
+            form = screen,
             canSave = model.savingPhotos == 0,
-            locations = locations.orEmpty(),
+            boxes = boxes ?: return@entry,
             onTakePhotos = { navigator.open(Screen.TakePhotos(owner = null)) },
-            onSave = { name, location -> model.createBox(screen, name, location) },
+            onSave = { name, keptIn -> model.createBox(screen, name, keptIn) },
             onBack = { model.abandon(screen) },
         )
     }
 
     entry<Screen.Box> { screen ->
         val owner = PhotoOwner.Box(screen.id)
-        val box by latest { inventory.box(screen.id) }
+        val all by latest { inventory.boxes }
+        val box = all?.find { it.id == screen.id } ?: return@entry
         val items by latest { inventory.itemsIn(screen.id) }
         val photos by latest { inventory.photosOf(owner) }
         LaunchedEffect(Unit) { model.opened(screen.id) }
         BoxScreen(
-            box = box ?: return@entry,
+            box = box,
+            boxes = all.orEmpty().filter { it.isDirectlyIn(screen.id) },
             items = items ?: return@entry,
             photos = photos ?: return@entry,
             messages = model.messages,
             onAddItem = { model.addItem(screen.id, it) },
             onOpenItem = { navigator.open(Screen.Item(it)) },
-            onMove = { ids -> model.startScan(Moving(ids, screen.id, box?.code.orEmpty())) },
+            onOpenBox = model::openBox,
+            onPutBoxIn = { model.startScan(Errand.PutInto(box.label)) },
+            onMove = { ids, boxIds -> model.startScan(Errand.Move(ids, boxIds, box.label)) },
             onRemove = model::removeItems,
             onOpenPhoto = { navigator.open(Screen.Photos(owner, it.id)) },
             onAddPhotos = { navigator.open(Screen.TakePhotos(owner)) },
@@ -144,13 +165,13 @@ private fun screens(
     }
 
     entry<Screen.EditBox> { screen ->
-        val box by latest { inventory.box(screen.id) }
-        val locations by latest { inventory.locations }
+        val all by latest { inventory.boxes }
+        val box = all?.find { it.id == screen.id } ?: return@entry
         EditBoxScreen(
-            box = box ?: return@entry,
-            locations = locations.orEmpty(),
-            onSave = { name, location, notes -> model.saveBox(screen.id, name, location, notes) },
-            onDelete = { model.deleteBox(screen.id, box?.code.orEmpty()) },
+            box = box,
+            boxes = all.orEmpty().filter { it.id != screen.id && !it.isIn(screen.id) },
+            onSave = { name, keptIn, notes -> model.saveBox(screen.id, name, keptIn, notes) },
+            onDelete = { model.deleteBox(box.label) },
             onBack = navigator::back,
         )
     }
@@ -158,7 +179,8 @@ private fun screens(
     entry<Screen.Item> { screen ->
         val owner = PhotoOwner.Item(screen.id)
         val item = latest { inventory.item(screen.id) }.value ?: return@entry
-        val box by latest(item.boxId) { inventory.box(item.boxId) }
+        val all by latest { inventory.boxes }
+        val box = all?.find { it.id == item.boxId } ?: return@entry
         val photos by latest { inventory.photosOf(owner) }
         val history by latest { inventory.history(screen.id) }
         ItemScreen(
@@ -170,7 +192,7 @@ private fun screens(
             onAddPhotos = { navigator.open(Screen.TakePhotos(owner)) },
             onOpenBox = { model.openBox(item.boxId) },
             onEdit = { navigator.open(Screen.EditItem(screen.id)) },
-            onMove = { model.startScan(Moving(listOf(screen.id), item.boxId, box?.code.orEmpty())) },
+            onMove = { model.startScan(Errand.Move(listOf(screen.id), emptyList(), box.label)) },
             onRemove = { model.removeItems(listOf(screen.id)) },
             onBack = navigator::back,
         )
@@ -213,10 +235,22 @@ private fun screens(
 
     entry<Screen.Bin> {
         val items by latest { inventory.bin }
-        BinScreen(items, model.messages, { model.restoreItem(it.id, it.name, it.boxCode) }, navigator::back)
+        BinScreen(items, model.messages, model::restoreItem, navigator::back)
+    }
+}
+
+/** The boxes that can be the answer. A box can't go into itself, or where it already is. */
+private fun Errand.candidates(all: List<BoxSummary>): List<BoxSummary> {
+    val possible = all.filter { it.id !in notThese }
+    return when (this) {
+        is Errand.Move -> possible.filter { boxes.none(it::isIn) }
+        is Errand.PutInto -> {
+            val around = all.find { it.id == box.id }?.inside.orEmpty().map { it.id }
+            possible.filter { !it.isDirectlyIn(box.id) && it.id !in around }
+        }
     }
 }
 
 /** The newest value from the database, or null until the first one arrives. */
 @Composable
-private fun <T> latest(key: Any? = Unit, flow: () -> Flow<T>) = remember(key) { flow() }.collectAsState(null)
+private fun <T> latest(flow: () -> Flow<T>) = remember { flow() }.collectAsState(null)

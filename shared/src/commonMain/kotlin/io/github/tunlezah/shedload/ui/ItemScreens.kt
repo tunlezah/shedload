@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.github.tunlezah.shedload.data.BoxDetail
+import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.HistoryEntry
 import io.github.tunlezah.shedload.data.ItemAction
 import io.github.tunlezah.shedload.data.ItemDetails
@@ -44,7 +44,7 @@ import io.github.tunlezah.shedload.data.units
 @Composable
 fun ItemScreen(
     item: ItemRow,
-    box: BoxDetail?,
+    box: BoxSummary,
     photos: List<PhotoRow>,
     history: List<HistoryEntry>,
     onOpenPhoto: (PhotoRow) -> Unit,
@@ -64,7 +64,7 @@ fun ItemScreen(
                 TopRow(onBack) { RoundButton(Icons.Edit, "Edit ${item.name}", onEdit) }
                 PhotoPager(photos, onOpenPhoto, onAddPhotos)
                 Text(item.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                if (box != null) BoxLink(box, onOpenBox)
+                BoxCard(box, onOpenBox)
 
                 Detail("Quantity", amount(item.quantity, item.unit))
                 Detail("Category", item.category)
@@ -97,23 +97,6 @@ fun ItemScreen(
 }
 
 @Composable
-private fun BoxLink(box: BoxDetail, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        CodeAnd(box.code, Modifier.padding(12.dp)) {
-            Text(box.name.ifEmpty { "Box ${box.code}" }, style = MaterialTheme.typography.titleMedium)
-            box.location?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
 private fun Detail(label: String, value: String) {
     if (value.isEmpty()) return
     Column {
@@ -123,8 +106,8 @@ private fun Detail(label: String, value: String) {
 }
 
 private fun HistoryEntry.describe(): String {
-    val from = fromCode ?: "a deleted box"
-    val to = toCode ?: "a deleted box"
+    val from = fromBox ?: "a deleted box"
+    val to = toBox ?: "a deleted box"
     return when (action) {
         ItemAction.Added -> "Added to $to"
         ItemAction.Moved -> "Moved from $from to $to"
