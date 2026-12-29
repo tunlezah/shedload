@@ -9,7 +9,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Every change to a table needs a higher version and a migration. Never add a destructive fallback:
- * this is the only copy of someone's inventory.
+ * this is the only copy of someone's inventory. The same goes for `BACKUP_FORMAT`, and a new table has
+ * to be added to [Everything].
  */
 @Database(
     entities = [
@@ -24,6 +25,7 @@ import kotlin.coroutines.CoroutineContext
 @ConstructedBy(ShedloadDatabaseConstructor::class)
 abstract class ShedloadDatabase : RoomDatabase() {
     abstract fun dao(): ShedloadDao
+    abstract fun everythingDao(): EverythingDao
 }
 
 // Room writes the actual declarations.

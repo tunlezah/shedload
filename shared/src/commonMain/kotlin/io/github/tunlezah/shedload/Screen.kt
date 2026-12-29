@@ -60,6 +60,9 @@ sealed interface Screen {
 
     @Serializable
     data object Bin : Screen
+
+    @Serializable
+    data object Backup : Screen
 }
 
 /** What the next box is wanted for. */

@@ -1,10 +1,12 @@
 package io.github.tunlezah.shedload
 
+import io.github.tunlezah.shedload.backup.Backups
 import io.github.tunlezah.shedload.data.Inventory
 import io.github.tunlezah.shedload.data.PhotoOwner
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.photos.PhotoStore
 import io.github.tunlezah.shedload.photos.StoredPhoto
+import io.github.tunlezah.shedload.platform.BackupPicker
 import io.github.tunlezah.shedload.platform.Buzzer
 import io.github.tunlezah.shedload.platform.PhotoInput
 import io.github.tunlezah.shedload.platform.ScanCamera
@@ -24,6 +26,8 @@ class Shedload(
     val buzzer: Buzzer,
     val inventory: Inventory,
     val photos: PhotoStore,
+    val backups: Backups,
+    val backupPicker: BackupPicker,
     val scope: CoroutineScope,
     val time: TimeSource = TimeSource.Monotonic,
 ) {
@@ -40,6 +44,12 @@ class Shedload(
                 onSaved(runCatching { save(photo, owner) }.onFailure { it.printStackTrace() }.getOrNull())
             }
         }
+
+    /**
+     * Waits for photos on their way to storage, and keeps new ones waiting. A backup then has them all,
+     * and a restore can't leave one on a box that isn't the box it was taken for.
+     */
+    suspend fun <T> withBackups(work: suspend Backups.() -> T): T = oneAtATime.withLock { backups.work() }
 
     private suspend fun save(photo: IncomingPhoto, owner: PhotoOwner?): StoredPhoto? {
         val stored = photos.save(photo)

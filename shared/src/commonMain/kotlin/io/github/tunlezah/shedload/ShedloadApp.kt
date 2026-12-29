@@ -23,6 +23,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.PhotoOwner
+import io.github.tunlezah.shedload.ui.BackupScreen
 import io.github.tunlezah.shedload.ui.BinScreen
 import io.github.tunlezah.shedload.ui.BoxScreen
 import io.github.tunlezah.shedload.ui.ChooseBoxScreen
@@ -90,6 +91,7 @@ private fun screens(
             onAddPlace = model::startPlace,
             onFind = { navigator.open(Screen.Find) },
             onBin = { navigator.open(Screen.Bin) },
+            onBackup = model::openBackupPage,
         )
     }
 
@@ -252,6 +254,23 @@ private fun screens(
     entry<Screen.Bin> {
         val items by latest { inventory.bin }
         BinScreen(items, model.messages, model::restoreItem, navigator::back)
+    }
+
+    entry<Screen.Backup> {
+        // Android may have stopped the app behind this page, which leaves nothing loaded.
+        LaunchedEffect(Unit) { model.lookAtBackups() }
+        BackupScreen(
+            picker = app.backupPicker,
+            overview = model.backups,
+            state = model.backingUp,
+            messages = model.messages,
+            onSave = model::saveBackup,
+            onOpen = model::openBackup,
+            onOpenKept = model::openKept,
+            onRestore = model::restoreBackup,
+            onStart = model::forgetBackup,
+            onBack = navigator::back,
+        )
     }
 }
 

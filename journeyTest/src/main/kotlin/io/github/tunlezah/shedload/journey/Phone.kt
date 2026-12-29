@@ -23,6 +23,11 @@ class Phone : TestWatcher() {
         // Other apps on a slow emulator stop responding now and then, and Android says so on top of
         // everything. A crash of this app still fails the test.
         shell("settings put global hide_error_dialogs 1")
+        wipe()
+    }
+
+    /** Leaves the app as it is right after it was installed. */
+    fun wipe() {
         shell("pm clear $APP")
         shell("pm grant $APP android.permission.CAMERA")
         open()
