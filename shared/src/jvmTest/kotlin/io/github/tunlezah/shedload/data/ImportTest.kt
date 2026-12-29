@@ -3,6 +3,7 @@ package io.github.tunlezah.shedload.data
 import io.github.tunlezah.shedload.HEADER
 import io.github.tunlezah.shedload.sticker.StickerReader
 import io.github.tunlezah.shedload.sticker.TestStickers
+import io.github.tunlezah.shedload.ui.MemoryFile
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -187,5 +188,25 @@ class ImportTest {
         val plan = import(shed, nails.replace("N1,Drill gear,S1", "S1,,"))
         assertEquals(emptyList(), plan.disagreements)
         assertEquals(box("S1").id, item("BCDF2346").boxId)
+    }
+
+    @Test
+    fun aBackupKeepsWhatWasImportedAndWhatAPersonChangedSince() = runBlocking {
+        import(shed, nails, drill)
+        import(shed, nails.replace("Nails", "Clouts"), drill.replace("N1,Drill gear,S1", "S1,,"))
+        inventory.editItem("BCDF2346", item("BCDF2346").details().copy(quantity = 9))
+        val backup = MemoryFile()
+        test.backups.save(backup)
+
+        TestInventory().use { newPhone ->
+            newPhone.backups.run { restore(open(backup)) }
+            assertEquals(test.everyRow(), newPhone.everyRow())
+            assertEquals(0, newPhone.brokenLinks())
+            // The same file still knows which changes were a person's.
+            val again = file(shed, nails, drill)
+            val plan = newPhone.inventory.plan(again)
+            assertEquals(inventory.plan(again).changes(useFile = true), plan.changes(useFile = true))
+            assertEquals(1 to 1, plan.disagreements.size to plan.updatedItems)
+        }
     }
 }

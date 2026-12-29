@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -120,9 +121,10 @@ private fun HistoryEntry.describe(): String {
 }
 
 private const val MOST_DIGITS = 6
+private const val LARGEST_QUANTITY = 999_999
 
 @Composable
-fun EditItemScreen(item: ItemRow, onSave: (ItemDetails) -> Unit, onBack: () -> Unit) {
+fun EditItemScreen(item: ItemRow, messages: SnackbarHostState, onSave: (ItemDetails) -> Unit, onBack: () -> Unit) {
     val old = item.details()
     var name by rememberSaveable { mutableStateOf(old.name) }
     var quantity by rememberSaveable { mutableStateOf("${old.quantity}") }
@@ -138,6 +140,7 @@ fun EditItemScreen(item: ItemRow, onSave: (ItemDetails) -> Unit, onBack: () -> U
     FormPage(
         saveLabel = "Save",
         changed = new != old || number == null,
+        messages = messages,
         canSave = name.isNotBlank() && number != null,
         onSave = { onSave(new) },
         onBack = onBack,
@@ -156,7 +159,7 @@ fun EditItemScreen(item: ItemRow, onSave: (ItemDetails) -> Unit, onBack: () -> U
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
             )
-            RoundButton(Icons.Add, "One more", { quantity = "${(number ?: 0) + 1}".take(MOST_DIGITS) })
+            RoundButton(Icons.Add, "One more", { quantity = "${((number ?: 0) + 1).coerceAtMost(LARGEST_QUANTITY)}" })
         }
         ChoiceField("Unit", unit, units) { unit = it }
         ChoiceField("Category", category, categories) { category = it }

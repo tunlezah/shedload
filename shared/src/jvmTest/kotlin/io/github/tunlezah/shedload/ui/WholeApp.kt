@@ -47,6 +47,7 @@ class WholeApp : AutoCloseable {
     val camera = FakeCamera()
     val photoInput = FakePhotoInput()
     val fileInput = FakeFileInput()
+    val backupPicker = FakeBackupPicker()
     var buzzes = 0
         private set
     val inventory get() = store.inventory
@@ -69,6 +70,8 @@ class WholeApp : AutoCloseable {
         buzzer = { buzzes++ },
         inventory = store.inventory,
         photos = store.photos,
+        backups = store.backups,
+        backupPicker = backupPicker,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         time = clock,
     )
@@ -85,6 +88,8 @@ class WholeApp : AutoCloseable {
             }
             test()
         }
+
+    fun failToSave(table: String) = runBlocking { store.failToSave(table) }
 
     /** @param code null for a place */
     fun box(code: String?, name: String = "", keptIn: Long? = null, vararg items: String): Long = runBlocking {

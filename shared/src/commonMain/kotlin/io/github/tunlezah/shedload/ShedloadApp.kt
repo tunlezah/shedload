@@ -23,6 +23,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import io.github.tunlezah.shedload.data.BoxSummary
 import io.github.tunlezah.shedload.data.PhotoOwner
+import io.github.tunlezah.shedload.ui.BackupScreen
 import io.github.tunlezah.shedload.ui.BinScreen
 import io.github.tunlezah.shedload.ui.BoxScreen
 import io.github.tunlezah.shedload.ui.ChooseBoxScreen
@@ -92,6 +93,7 @@ private fun screens(
             onFind = { navigator.open(Screen.Find) },
             onImport = model::startImport,
             onBin = { navigator.open(Screen.Bin) },
+            onBackup = model::openBackupPage,
         )
     }
 
@@ -148,6 +150,7 @@ private fun screens(
             form = screen,
             canSave = model.savingPhotos == 0,
             boxes = boxes ?: return@entry,
+            messages = model.messages,
             onTakePhotos = { navigator.open(Screen.TakePhotos(owner = null)) },
             onSave = { name, keptIn -> model.createBox(screen, name, keptIn) },
             onBack = { model.abandon(screen) },
@@ -187,6 +190,7 @@ private fun screens(
         EditBoxScreen(
             box = box,
             boxes = all.orEmpty().filter { it.id != screen.id && !it.isIn(screen.id) },
+            messages = model.messages,
             onSave = { name, keptIn, notes -> model.saveBox(screen.id, name, keptIn, notes) },
             onDelete = { model.deleteBox(box.label) },
             onBack = navigator::back,
@@ -217,25 +221,24 @@ private fun screens(
 
     entry<Screen.EditItem> { screen ->
         val item by latest { inventory.item(screen.id) }
-        EditItemScreen(item ?: return@entry, { model.saveItem(screen.id, it) }, navigator::back)
+        EditItemScreen(item ?: return@entry, model.messages, { model.saveItem(screen.id, it) }, navigator::back)
     }
 
     entry<Screen.TakePhotos> { screen ->
         var added by rememberSaveable { mutableIntStateOf(0) }
-        var failed by remember { mutableStateOf(false) }
+        var failed by remember { mutableIntStateOf(0) }
         TakePhotosScreen(
             camera = app.camera,
             input = app.photoInput,
             added = added,
             failed = failed,
             onPhotos = { photos ->
-                model.addPhotos(screen.owner, photos) { stored ->
-                    failed = stored == null
-                    if (stored != null) added++
-                }
+                failed = 0
+                model.addPhotos(screen.owner, photos) { stored -> if (stored == null) failed++ else added++ }
             },
-            onFailed = { failed = true },
-            onDone = navigator::back,
+            onFailed = { failed = 1 },
+            // A photo that arrives late must not close the page underneath as well.
+            onDone = { navigator.leave(screen) },
         )
     }
 
@@ -264,6 +267,23 @@ private fun screens(
     entry<Screen.Bin> {
         val items by latest { inventory.bin }
         BinScreen(items, model.messages, model::restoreItem, navigator::back)
+    }
+
+    entry<Screen.Backup> {
+        // Android may have stopped the app behind this page, which leaves nothing loaded.
+        LaunchedEffect(Unit) { model.lookAtBackups() }
+        BackupScreen(
+            picker = app.backupPicker,
+            overview = model.backups,
+            state = model.backingUp,
+            messages = model.messages,
+            onSave = model::saveBackup,
+            onOpen = model::openBackup,
+            onOpenKept = model::openKept,
+            onRestore = model::restoreBackup,
+            onStart = model::forgetBackup,
+            onBack = navigator::back,
+        )
     }
 }
 

@@ -2,6 +2,8 @@ package io.github.tunlezah.shedload.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.tunlezah.shedload.backup.ChosenFile
+import io.github.tunlezah.shedload.backup.OutgoingFile
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.scan.ScanFrame
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +38,16 @@ interface CameraAccess {
 }
 
 enum class CameraStatus { Allowed, NotAllowed, Missing }
+
+/** The phone's own pages for choosing where a backup goes and which one to restore. */
+interface BackupPicker {
+    /** Returns what asks where to put a new file, given a name for it, or null if this phone can't. */
+    @Composable
+    fun rememberSaver(onChosen: (OutgoingFile) -> Unit): ((name: String) -> Unit)?
+
+    @Composable
+    fun rememberOpener(onChosen: (ChosenFile) -> Unit): (() -> Unit)?
+}
 
 /** Where new photos come from. */
 interface PhotoInput {

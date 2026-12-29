@@ -40,6 +40,7 @@ fun HomeScreen(
     onFind: () -> Unit,
     onImport: () -> Unit,
     onBin: () -> Unit,
+    onBackup: () -> Unit,
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
 
@@ -54,6 +55,7 @@ fun HomeScreen(
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         PageTitle("Shedload", Modifier.weight(1f))
                         RoundButton(Icons.Import, "Import a file", onImport)
+                        RoundButton(Icons.Backup, "Back up or restore", onBackup)
                         if (binCount > 0) RoundButton(Icons.Bin, "Bin, ${count(binCount, "item")}", onBin)
                     }
                 }

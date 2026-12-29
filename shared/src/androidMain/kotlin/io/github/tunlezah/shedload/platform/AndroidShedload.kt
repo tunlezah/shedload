@@ -5,6 +5,7 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import androidx.room3.Room
 import io.github.tunlezah.shedload.Shedload
+import io.github.tunlezah.shedload.backup.Backups
 import io.github.tunlezah.shedload.data.Inventory
 import io.github.tunlezah.shedload.data.ShedloadDatabase
 import io.github.tunlezah.shedload.data.open
@@ -22,13 +23,16 @@ fun androidShedload(context: Context): Shedload {
         .databaseBuilder<ShedloadDatabase>(context, context.getDatabasePath("shedload.db").absolutePath)
         .open(Dispatchers.IO)
     val photos = PhotoStore(context.filesDir.toOkioPath() / "photos", FileSystem.SYSTEM, Dispatchers.IO)
+    val inventory = Inventory(database, photos)
     return Shedload(
         camera = CameraXScanCamera(),
         photoInput = AndroidPhotoInput(),
         fileInput = AndroidFileInput(),
         buzzer = { vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)) },
-        inventory = Inventory(database, photos),
+        inventory = inventory,
         photos = photos,
+        backups = Backups(inventory, photos, context.filesDir.toOkioPath() / "backups", FileSystem.SYSTEM, Dispatchers.IO),
+        backupPicker = AndroidBackupPicker(),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 }

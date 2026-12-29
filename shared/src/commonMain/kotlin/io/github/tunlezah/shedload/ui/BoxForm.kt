@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ fun NewBoxScreen(
     form: Screen.NewBox,
     canSave: Boolean,
     boxes: List<BoxSummary>,
+    messages: SnackbarHostState,
     onTakePhotos: () -> Unit,
     onSave: (name: String, keptIn: KeptIn) -> Unit,
     onBack: () -> Unit,
@@ -50,6 +52,7 @@ fun NewBoxScreen(
             else -> "Make this box"
         },
         changed = name != form.name || keptIn != suggested || photos.isNotEmpty(),
+        messages = messages,
         canSave = canSave && (form.code != null || name.isNotBlank()),
         onSave = { onSave(name, keptIn) },
         onBack = onBack,
@@ -77,6 +80,7 @@ fun NewBoxScreen(
 fun EditBoxScreen(
     box: BoxSummary,
     boxes: List<BoxSummary>,
+    messages: SnackbarHostState,
     onSave: (name: String, keptIn: KeptIn, notes: String) -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
@@ -94,6 +98,7 @@ fun EditBoxScreen(
     FormPage(
         saveLabel = "Save",
         changed = name != box.label.name || keptIn != old || notes != box.notes,
+        messages = messages,
         canSave = box.code != null || name.isNotBlank(),
         onSave = { onSave(name, keptIn, notes) },
         onBack = onBack,

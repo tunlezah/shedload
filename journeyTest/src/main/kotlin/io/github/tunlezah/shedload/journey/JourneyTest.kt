@@ -105,6 +105,57 @@ class JourneyTest {
         Unit
     }
 
+    /** Goes through the phone's own file pages, and starts again as a phone that never had the app. */
+    @Test
+    fun aBackupBringsEverythingBackAfterTheAppIsWiped() = with(phone) {
+        tap("Add a place")
+        type("Right side shed")
+        tap("Make this place")
+        find("Nothing listed yet")
+        tap("Put a box in here")
+        tap("Choose from a list")
+        type("Grey tool box")
+        tap("Make a new place, “Grey tool box”")
+        find("New place")
+        tap("Make this place")
+        find("In Right side shed")
+        tap("Add photos")
+        tap("Take a photo")
+        find("1 photo added")
+        tap("Done")
+        focusField()
+        type("Hammer")
+        pressEnter()
+        find("1 item")
+        val pictures = photoFiles().map { it.substringBefore(" ") }.sorted()
+        assertEquals("a photo and its thumbnail", 2, pictures.size)
+
+        stopApp()
+        open()
+        find(By.desc("Back up or restore")).click()
+        tap("Save a backup")
+        find(By.res("android:id/button1")).click()
+        find("Backup saved and checked: 2 boxes and 1 item, with 1 photo.")
+
+        wipe()
+        find(By.desc("Back up or restore")).click()
+        tap("Restore a backup")
+        find(By.textStartsWith("Shedload backup")).click()
+        tap("Restore")
+        find("1 box and 1 item")
+        assertEquals("the same photos", pictures, photoFiles().map { it.substringBefore(" ") }.sorted())
+
+        // It has to be on the disk too, not only on the screen.
+        stopApp()
+        open()
+        tap("Right side shed")
+        tap("Grey tool box")
+        find(By.desc("Photo 1 of 1"))
+        tap("Hammer")
+        find("In Right side shed")
+        Unit
+    }
+
     @Test
     fun theScannerOpensTheCamera() = with(phone) {
         tap("Scan a box")

@@ -1,5 +1,7 @@
 package io.github.tunlezah.shedload.data
 
+import androidx.room3.useWriterConnection
+import androidx.room3.withReadTransaction
 import androidx.room3.withWriteTransaction
 import io.github.tunlezah.shedload.photos.PhotoStore
 import io.github.tunlezah.shedload.photos.StoredPhoto
@@ -175,13 +177,14 @@ class Inventory(
         ),
     )
 
-    private suspend fun parentId(keptIn: KeptIn): Long? = when (keptIn) {
+    /** @param goingIn the box this is for. A new place with its name is another one, or it would be in itself. */
+    private suspend fun parentId(keptIn: KeptIn, goingIn: Long? = null): Long? = when (keptIn) {
         KeptIn.Nothing -> null
         is KeptIn.Box -> keptIn.id
         is KeptIn.NewPlace -> {
             val name = keptIn.name.trim()
             require(name.isNotEmpty()) { "a place has a name" }
-            dao.outermostPlace(name) ?: insertBox(code = null, name, parentId = null)
+            dao.outermostPlace(name, except = goingIn) ?: insertBox(code = null, name, parentId = null)
         }
     }
 
@@ -189,7 +192,7 @@ class Inventory(
         val box = dao.boxRow(id) ?: return@write
         val newName = name.trim()
         require(box.code != null || newName.isNotEmpty()) { "a place has a name" }
-        val parentId = parentId(keptIn)
+        val parentId = parentId(keptIn, goingIn = id)
         require(parentId == null || id !in withEverythingAround(parentId)) { "a box can't be inside itself" }
         dao.updateBox(box.copy(name = newName, parentId = parentId, notes = notes.trim()))
     }
@@ -394,6 +397,39 @@ class Inventory(
 
     suspend fun setCover(boxId: Long, photoId: Long) = dao.setCover(boxId, photoId)
 
+    // Backups
+
+    /** All of it as it was at one moment, even if something is being saved. */
+    suspend fun everything(): Everything = database.withReadTransaction { readEverything() }
+
+    /**
+     * Puts [new] in place of [old]. Does nothing at all if the inventory is no longer [old], because
+     * whoever asked has kept a copy of only that.
+     */
+    suspend fun replaceEverything(old: Everything, new: Everything) = write {
+        check(readEverything().isSameAs(old)) { "something changed in the meantime" }
+        new.problem()?.let { error(it) }
+        val rows = database.everythingDao()
+        rows.clearHistory()
+        rows.clearPhotos()
+        rows.clearStickers()
+        rows.clearItems()
+        rows.takeBoxesApart()
+        rows.clearBoxes()
+
+        rows.addBoxes(new.boxesFromOutside())
+        rows.addStickers(new.stickers)
+        // What was in the bin when an old backup was made would be deleted for good at the next start.
+        val expired = now() - timeInBin.inWholeMilliseconds
+        rows.addItems(new.items.map { if ((it.removedAt ?: expired) < expired) it.copy(removedAt = now()) else it })
+        rows.addPhotos(new.photos)
+        rows.addHistory(new.history)
+    }
+
+    private suspend fun readEverything() = database.everythingDao().run {
+        Everything(boxes(), stickers(), items(), photos(), history())
+    }
+
     // Housekeeping
 
     /** Deletes what has been in the bin for 30 days, and picture files nothing refers to. */
@@ -412,5 +448,11 @@ class Inventory(
 
     private fun now() = clock.now().toEpochMilliseconds()
 
-    private suspend fun <T> write(block: suspend () -> T): T = database.withWriteTransaction { block() }
+    /** Once this returns, the change is on the disk and not only on its way there. */
+    private suspend fun <T> write(block: suspend () -> T): T {
+        // Room asks for less, which would let a flat battery undo changes the person saw being saved.
+        // Its one writing connection keeps this setting, but it can't be changed in a transaction.
+        database.useWriterConnection { connection -> connection.usePrepared("PRAGMA synchronous = FULL") { it.step() } }
+        return database.withWriteTransaction { block() }
+    }
 }

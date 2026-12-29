@@ -417,12 +417,12 @@ class InventoryTest {
     }
 
     @Test
-    fun picturesNobodyRecordedAreSweptUpAfterADay() = runBlocking {
+    fun picturesNobodyRecordedAreSweptUpAfterAMonth() = runBlocking {
         val lost = assertNotNull(test.photos.save(fakePhoto())).fileName
         val realNow = kotlin.time.Clock.System.now().toEpochMilliseconds()
         test.photos.sweep(emptySet(), realNow)
         assertTrue(FileSystem.SYSTEM.exists(test.photos.full(lost)), "it may belong to an open form")
-        test.photos.sweep(emptySet(), realNow + 2.days.inWholeMilliseconds)
+        test.photos.sweep(emptySet(), realNow + 31.days.inWholeMilliseconds)
         assertFalse(FileSystem.SYSTEM.exists(test.photos.full(lost)))
     }
 
