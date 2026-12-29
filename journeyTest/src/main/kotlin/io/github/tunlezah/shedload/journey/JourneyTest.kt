@@ -139,6 +139,9 @@ class JourneyTest {
         find("New box")
         type(name)
         tap("Make this box")
+        // The form shows the name too, and stays for a moment while it fades. A tap on its field is lost.
+        find("Nothing listed yet")
+        waitUntil("the form has gone") { !has(By.text("Make this box")) }
         find(name)
     }
 
