@@ -1,6 +1,7 @@
 package io.github.tunlezah.shedload.data
 
 import androidx.room3.useWriterConnection
+import androidx.room3.withReadTransaction
 import androidx.room3.withWriteTransaction
 import io.github.tunlezah.shedload.photos.PhotoStore
 import io.github.tunlezah.shedload.photos.StoredPhoto
@@ -338,6 +339,39 @@ class Inventory(
     }
 
     suspend fun setCover(boxId: Long, photoId: Long) = dao.setCover(boxId, photoId)
+
+    // Backups
+
+    /** All of it as it was at one moment, even if something is being saved. */
+    suspend fun everything(): Everything = database.withReadTransaction { readEverything() }
+
+    /**
+     * Puts [new] in place of [old]. Does nothing at all if the inventory is no longer [old], because
+     * whoever asked has kept a copy of only that.
+     */
+    suspend fun replaceEverything(old: Everything, new: Everything) = write {
+        check(readEverything().isSameAs(old)) { "something changed in the meantime" }
+        new.problem()?.let { error(it) }
+        val rows = database.everythingDao()
+        rows.clearHistory()
+        rows.clearPhotos()
+        rows.clearStickers()
+        rows.clearItems()
+        rows.takeBoxesApart()
+        rows.clearBoxes()
+
+        rows.addBoxes(new.boxesFromOutside())
+        rows.addStickers(new.stickers)
+        // What was in the bin when an old backup was made would be deleted for good at the next start.
+        val expired = now() - timeInBin.inWholeMilliseconds
+        rows.addItems(new.items.map { if ((it.removedAt ?: expired) < expired) it.copy(removedAt = now()) else it })
+        rows.addPhotos(new.photos)
+        rows.addHistory(new.history)
+    }
+
+    private suspend fun readEverything() = database.everythingDao().run {
+        Everything(boxes(), stickers(), items(), photos(), history())
+    }
 
     // Housekeeping
 

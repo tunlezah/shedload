@@ -23,6 +23,20 @@ called a place. It has a name instead of a code.
 To finish the first check, put `sticker-test-data.csv` in `shared/src/jvmTest/resources`. Until then
 that test is skipped and only N1 and N2 are covered.
 
+## Backup and restore
+
+The two arrows on the home screen open the backup page. **A backup on another device is the only thing that
+survives a lost phone or an uninstalled app.**
+
+- **Save a backup** puts every box, place, sticker, item, photo and history entry, and the bin, in one ZIP
+  file, wherever you choose. The app reads the file back and compares it before it says that it is saved.
+- **Restore a backup** checks every byte of the file first, shows what is in it, and then replaces everything
+  in the app. If anything goes wrong on the way, nothing changes.
+- What a restore replaced stays in the app for 30 days. **Put back** on the same page brings it back.
+
+A backup isn't encrypted, so anyone who has the file can see what is in it. Any computer can open it:
+`inventory.json` has the inventory, `photos` has the pictures, and `sha256sum -c checksums.txt` checks them.
+
 ## Layout
 
 - `shared` – everything that isn't tied to one phone: sticker reader, scan logic and screens. The
@@ -85,4 +99,7 @@ camera can read a real sticker. That has to be tried on a phone.
   converts a payload to text first.
 - Every change to a database table needs a new version number and a migration. Never let Room fall
   back to deleting the data.
+- A backup has to hold everything. A new table goes into `Everything`, and a new column needs a default so
+  that old backups still open. If an older app would misread the result, raise `BACKUP_FORMAT`. Never change
+  the sample backups in the tests: add another one.
 - The sticker layout check is exact. Loosening it would change the ID of stickers already in use.

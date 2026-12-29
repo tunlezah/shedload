@@ -8,8 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import io.github.tunlezah.shedload.BackupState
 import io.github.tunlezah.shedload.Errand
 import io.github.tunlezah.shedload.Screen
+import io.github.tunlezah.shedload.backup.BackupFacts
+import io.github.tunlezah.shedload.backup.BackupOverview
 import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxName
 import io.github.tunlezah.shedload.data.BoxSummary
@@ -65,10 +68,10 @@ class ScreenPictures {
             draw("$name-$variant", dark, fontScale, sideways, content)
 
         val messages = SnackbarHostState()
-        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}, {}) }
-        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}, {}) }
+        draw("home") { HomeScreen(boxes, 2, messages, {}, {}, {}, {}, {}, {}, {}) }
+        draw("home-empty") { HomeScreen(emptyList(), 0, messages, {}, {}, {}, {}, {}, {}, {}) }
         draw("home-message") {
-            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {}, {})
+            HomeScreen(boxes, 0, messages, {}, {}, {}, {}, {}, {}, {})
             LaunchedEffect(Unit) { messages.showSnackbar("2 items moved out of N1", "Undo") }
         }
         draw("find") { FindScreen(found, "drill", {}, messages, {}, {}) }
@@ -88,6 +91,10 @@ class ScreenPictures {
         draw("item") { ItemScreen(item, box, rows.take(1), history, {}, {}, {}, {}, {}, {}, {}) }
         draw("edit-item") { EditItemScreen(item, SnackbarHostState(), {}, {}) }
         draw("bin") { BinScreen(binned, messages, {}, {}) }
+        draw("backup") { Backup(BackupState.Start("Backup saved and checked: 4 boxes and 340 items, with 12 photos."), now) }
+        draw("backup-first") { Backup(BackupState.Start(), BackupOverview(now.now, null, emptyList())) }
+        draw("backup-compare") { Backup(BackupState.Ready(backup), now) }
+        draw("backup-saving") { Backup(BackupState.Saving, now) }
         draw("photo") { PhotoScreen(rows, 1, {}, {}, {}) }
         draw("take-photos") { TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 2, 0, {}, {}, {}) }
         draw("take-photos-sideways", sideways = true) {
@@ -152,6 +159,18 @@ class ScreenPictures {
         box, boxes, items, photos, remember { SnackbarHostState() },
         {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {},
     )
+
+    private val now = BackupOverview(BackupFacts(NOW, 4, 340, 2, 12, 0), NOW, listOf(NOW - 86_400_000))
+    private val backup = runBlocking {
+        store.inventory.createBox("N1", "Drill gear")!!.let { store.inventory.addItem(it, "Hammer") }
+        val file = MemoryFile()
+        store.backups.save(file)
+        store.backups.open(file)
+    }
+
+    @Composable
+    private fun Backup(state: BackupState, overview: BackupOverview) =
+        BackupScreen(remember { FakeBackupPicker() }, overview, state, remember { SnackbarHostState() }, {}, {}, {}, {}, {}, {})
 
     private val positions = arrayOf(
         TestStickers.n1.bytes to FramePoint(400f, 350f),

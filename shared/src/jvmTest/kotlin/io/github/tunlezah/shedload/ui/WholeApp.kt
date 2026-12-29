@@ -46,6 +46,7 @@ class WholeApp : AutoCloseable {
     private val clock = TestTimeSource()
     val camera = FakeCamera()
     val photoInput = FakePhotoInput()
+    val backupPicker = FakeBackupPicker()
     var buzzes = 0
         private set
     val inventory get() = store.inventory
@@ -67,6 +68,8 @@ class WholeApp : AutoCloseable {
         buzzer = { buzzes++ },
         inventory = store.inventory,
         photos = store.photos,
+        backups = store.backups,
+        backupPicker = backupPicker,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         time = clock,
     )

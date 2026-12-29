@@ -9,6 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tunlezah.shedload.backup.BackupFacts
+import io.github.tunlezah.shedload.backup.BackupOverview
+import io.github.tunlezah.shedload.backup.Backups
+import io.github.tunlezah.shedload.backup.CheckedBackup
+import io.github.tunlezah.shedload.backup.ChosenFile
+import io.github.tunlezah.shedload.backup.OutgoingFile
+import io.github.tunlezah.shedload.backup.UnusableBackup
+import io.github.tunlezah.shedload.backup.facts
 import io.github.tunlezah.shedload.data.BinnedItem
 import io.github.tunlezah.shedload.data.BoxLookup
 import io.github.tunlezah.shedload.data.BoxName
@@ -43,6 +51,16 @@ sealed interface ScanQuestion {
     data class CodeTaken(val boxId: Long, val code: String) : ScanQuestion
 }
 
+/** What the backup page is doing. */
+sealed interface BackupState {
+    /** Nothing yet, or [result] says how the last thing went. */
+    data class Start(val result: String? = null) : BackupState
+    data object Saving : BackupState
+    data object Checking : BackupState
+    data class Ready(val backup: CheckedBackup) : BackupState
+    data object Restoring : BackupState
+}
+
 /** What the screens do. Runs on the main thread, and hands every save to [Shedload.scope]. */
 class ShedloadModel(
     private val app: Shedload,
@@ -60,6 +78,11 @@ class ShedloadModel(
     var savingPhotos by mutableIntStateOf(0)
         private set
 
+    var backingUp by mutableStateOf<BackupState>(BackupState.Start())
+        private set
+    var backups by mutableStateOf<BackupOverview?>(null)
+        private set
+
     private var links by mutableStateOf(emptyMap<String, StickerLink>())
     private val decider = ScanDecider()
     private val started = app.time.markNow()
@@ -71,7 +94,10 @@ class ShedloadModel(
         viewModelScope.launch {
             app.inventory.stickers.collect { all -> links = all.associateBy { it.stickerId } }
         }
-        app.scope.launch { runCatching { app.inventory.tidy() }.onFailure { it.printStackTrace() } }
+        app.scope.launch {
+            runCatching { app.inventory.tidy() }.onFailure { it.printStackTrace() }
+            runCatching { app.withBackups { tidy() } }.onFailure { it.printStackTrace() }
+        }
     }
 
     // Scanning
@@ -292,6 +318,67 @@ class ShedloadModel(
 
     fun setCover(boxId: Long, photoId: Long) = save({ setCover(boxId, photoId) }) { say("This is the box’s cover now") }
 
+    // Backups
+
+    fun openBackupPage() {
+        forgetBackup()
+        navigator.open(Screen.Backup)
+    }
+
+    fun lookAtBackups() {
+        viewModelScope.launch {
+            backups = app.scope.async { runCatching { app.backups.overview() } }.await().onFailure { it.printStackTrace() }.getOrNull()
+        }
+    }
+
+    /** Back to the start of the page, unless something is still going on. */
+    fun forgetBackup() {
+        if (backingUp is BackupState.Ready || backingUp is BackupState.Start) backingUp = BackupState.Start()
+    }
+
+    fun saveBackup(to: OutgoingFile) = backUp(
+        BackupState.Saving,
+        { save(to) },
+        failed = "The backup couldn’t be saved and checked, so don’t rely on that file. Check that there is free space, or choose another place.",
+    ) { BackupState.Start(it.saved()) }
+
+    fun openBackup(file: ChosenFile) = backUp(BackupState.Checking, { open(file) }, CANT_OPEN) { BackupState.Ready(it) }
+
+    fun openKept(time: Long) = backUp(BackupState.Checking, { openKept(time) }, CANT_OPEN) { BackupState.Ready(it) }
+
+    fun restoreBackup(ready: BackupState.Ready) {
+        // The page can still be tapped while it fades away.
+        if (backingUp != ready) return
+        // An Undo from before would now undo something else.
+        messages.currentSnackbarData?.dismiss()
+        backUp(
+            BackupState.Restoring,
+            { restore(ready.backup) },
+            failed = "The backup couldn’t be restored, so nothing has changed. Check that the phone has free space.",
+        ) {
+            navigator.close { it != Screen.Home }
+            say("${ready.backup.contents.facts.run { contents(boxes, items) }} restored")
+            BackupState.Start()
+        }
+    }
+
+    private fun <T> backUp(doing: BackupState, work: suspend Backups.() -> T, failed: String, after: (T) -> BackupState) {
+        if (backingUp !is BackupState.Start && backingUp !is BackupState.Ready) return
+        backingUp = doing
+        viewModelScope.launch {
+            val done = app.scope.async { runCatching { app.withBackups(work) } }.await()
+            backingUp = done.fold(after) {
+                it.printStackTrace()
+                BackupState.Start((it as? UnusableBackup)?.message ?: failed)
+            }
+            (backingUp as? BackupState.Start)?.result?.let { if (navigator.current != Screen.Backup) say(it) }
+            lookAtBackups()
+        }
+    }
+
+    private fun BackupFacts.saved() = "Backup saved and checked: ${contents(boxes, items)}${if (photos > 0) ", with ${count(photos, "photo")}" else ""}." +
+        if (missing > 0) " ${count(missing, "photo")} couldn’t be read on this phone, so the backup doesn’t have all of ${if (missing == 1) "it" else "them"}." else ""
+
     /** Runs [work] to its end even if the person leaves, then [after] if the app is still open. */
     private fun <T> save(work: suspend Inventory.() -> T, after: (T) -> Unit = {}): Job = viewModelScope.launch {
         app.scope.async { runCatching { app.inventory.work() } }.await().onSuccess(after).onFailure {
@@ -315,5 +402,9 @@ class ShedloadModel(
             val duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long
             if (messages.showSnackbar(text, action, duration = duration) == SnackbarResult.ActionPerformed) onAction()
         }
+    }
+
+    private companion object {
+        const val CANT_OPEN = "That file couldn’t be opened. Check that the phone has free space for a copy of it."
     }
 }

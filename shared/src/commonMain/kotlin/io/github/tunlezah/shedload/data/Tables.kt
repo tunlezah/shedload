@@ -5,8 +5,10 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import kotlinx.serialization.Serializable
 
 // Times are milliseconds since 1970, UTC.
+// Backups hold these rows under these names. A new column needs a default, so that older ones still open.
 
 /** Anything that holds things: a tub, a tool box, a shelf or a whole shed. */
 @Entity(
@@ -15,6 +17,7 @@ import androidx.room3.PrimaryKey
     // Restrict, so that nothing can delete a shed and quietly lose track of the boxes in it.
     foreignKeys = [ForeignKey(BoxRow::class, ["id"], ["parentId"], onDelete = ForeignKey.RESTRICT)],
 )
+@Serializable
 data class BoxRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** Null for a place, which is a box without a sticker. A place always has a name. */
@@ -33,6 +36,7 @@ data class BoxRow(
     indices = [Index("boxId")],
     foreignKeys = [ForeignKey(BoxRow::class, ["id"], ["boxId"], onDelete = ForeignKey.CASCADE)],
 )
+@Serializable
 class StickerRow(
     @PrimaryKey val stickerId: String,
     val boxId: Long,
@@ -46,6 +50,7 @@ class StickerRow(
     // Restrict, so that nothing can delete a box and quietly take its items with it.
     foreignKeys = [ForeignKey(BoxRow::class, ["id"], ["boxId"], onDelete = ForeignKey.RESTRICT)],
 )
+@Serializable
 data class ItemRow(
     @PrimaryKey val id: String,
     val boxId: Long,
@@ -73,6 +78,7 @@ data class ItemRow(
         ForeignKey(ItemRow::class, ["id"], ["itemId"], onDelete = ForeignKey.CASCADE),
     ],
 )
+@Serializable
 data class PhotoRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val boxId: Long?,
@@ -94,6 +100,7 @@ enum class ItemAction { Added, Moved, Edited, Removed, Restored }
         ForeignKey(BoxRow::class, ["id"], ["toBoxId"], onDelete = ForeignKey.SET_NULL),
     ],
 )
+@Serializable
 data class HistoryRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val itemId: String,
