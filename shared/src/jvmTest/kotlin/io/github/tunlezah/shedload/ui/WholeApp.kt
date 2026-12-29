@@ -84,6 +84,8 @@ class WholeApp : AutoCloseable {
             test()
         }
 
+    fun failToSave(table: String) = runBlocking { store.failToSave(table) }
+
     /** @param code null for a place */
     fun box(code: String?, name: String = "", keptIn: Long? = null, vararg items: String): Long = runBlocking {
         val id = checkNotNull(inventory.createBox(code, name, keptIn?.let { KeptIn.Box(it) } ?: KeptIn.Nothing))

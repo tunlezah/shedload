@@ -146,6 +146,7 @@ private fun screens(
             form = screen,
             canSave = model.savingPhotos == 0,
             boxes = boxes ?: return@entry,
+            messages = model.messages,
             onTakePhotos = { navigator.open(Screen.TakePhotos(owner = null)) },
             onSave = { name, keptIn -> model.createBox(screen, name, keptIn) },
             onBack = { model.abandon(screen) },
@@ -185,6 +186,7 @@ private fun screens(
         EditBoxScreen(
             box = box,
             boxes = all.orEmpty().filter { it.id != screen.id && !it.isIn(screen.id) },
+            messages = model.messages,
             onSave = { name, keptIn, notes -> model.saveBox(screen.id, name, keptIn, notes) },
             onDelete = { model.deleteBox(box.label) },
             onBack = navigator::back,
@@ -215,25 +217,24 @@ private fun screens(
 
     entry<Screen.EditItem> { screen ->
         val item by latest { inventory.item(screen.id) }
-        EditItemScreen(item ?: return@entry, { model.saveItem(screen.id, it) }, navigator::back)
+        EditItemScreen(item ?: return@entry, model.messages, { model.saveItem(screen.id, it) }, navigator::back)
     }
 
     entry<Screen.TakePhotos> { screen ->
         var added by rememberSaveable { mutableIntStateOf(0) }
-        var failed by remember { mutableStateOf(false) }
+        var failed by remember { mutableIntStateOf(0) }
         TakePhotosScreen(
             camera = app.camera,
             input = app.photoInput,
             added = added,
             failed = failed,
             onPhotos = { photos ->
-                model.addPhotos(screen.owner, photos) { stored ->
-                    failed = stored == null
-                    if (stored != null) added++
-                }
+                failed = 0
+                model.addPhotos(screen.owner, photos) { stored -> if (stored == null) failed++ else added++ }
             },
-            onFailed = { failed = true },
-            onDone = navigator::back,
+            onFailed = { failed = 1 },
+            // A photo that arrives late must not close the page underneath as well.
+            onDone = { navigator.leave(screen) },
         )
     }
 

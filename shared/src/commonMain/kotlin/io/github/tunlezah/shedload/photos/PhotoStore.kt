@@ -50,9 +50,10 @@ class PhotoStore(
 
     /**
      * Deletes pictures the database doesn't know, left behind when the app was stopped between
-     * saving a picture and recording it. Recent ones may belong to a form that is still open.
+     * saving a picture and recording it. The rest may belong to a form that is still open, and Android
+     * can bring one of those back after days.
      */
-    suspend fun sweep(known: Set<String>, now: Long, olderThan: Duration = 1.days) = withContext(io) {
+    suspend fun sweep(known: Set<String>, now: Long, olderThan: Duration = 30.days) = withContext(io) {
         for (path in files.listOrNull(directory).orEmpty()) {
             val info = files.metadataOrNull(path) ?: continue
             val age = now - (info.lastModifiedAtMillis ?: now)

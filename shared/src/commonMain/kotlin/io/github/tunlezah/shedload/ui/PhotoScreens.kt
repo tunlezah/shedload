@@ -55,14 +55,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * Takes one photo after another until Done.
  *
  * @param added how many have been saved since the page opened
- * @param failed whether the last one couldn't be saved
+ * @param failed how many of the last ones couldn't be saved
  */
 @Composable
 fun TakePhotosScreen(
     camera: ScanCamera,
     input: PhotoInput,
     added: Int,
-    failed: Boolean,
+    failed: Int,
     onPhotos: (List<IncomingPhoto>) -> Unit,
     onFailed: () -> Unit,
     onDone: () -> Unit,
@@ -76,6 +76,11 @@ fun TakePhotosScreen(
     var broken by remember { mutableStateOf(false) }
     // One at a time: a second press while the first photo is still being taken does nothing.
     var taking by remember { mutableStateOf(false) }
+    // Closing the camera cancels a photo that is still being taken, so leaving waits for it. A second
+    // Back leaves anyway, in case the camera never answers.
+    var leaving by remember { mutableStateOf(false) }
+    val leave = { if (taking && !leaving) leaving = true else onDone() }
+    OnPhoneBack(enabled = taking && !leaving) { leaving = true }
     val live = access.status == CameraStatus.Allowed && !broken
 
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +92,7 @@ fun TakePhotosScreen(
     }
 
     CameraLayout(
-        onBack = onDone,
+        onBack = leave,
         torch = { if (live && hasTorch) TorchButton(torchOn) { torchOn = it } },
         picture = { sideways ->
             if (live) {
@@ -101,8 +106,13 @@ fun TakePhotosScreen(
                     onPhoto = { photo ->
                         taking = false
                         if (photo == null) onFailed() else onPhotos(listOf(photo))
+                        if (leaving && photo != null) onDone()
+                        leaving = false
                     },
-                    onFailure = { broken = true },
+                    onFailure = {
+                        broken = true
+                        taking = false
+                    },
                     // The whole photo, as it will be saved, with nothing cropped off.
                     modifier = Modifier.align(Alignment.Center).aspectRatio(if (sideways) 4f / 3f else 3f / 4f),
                 )
@@ -111,7 +121,9 @@ fun TakePhotosScreen(
     ) {
         Text(
             when {
-                failed -> "That photo couldn’t be saved. Try again."
+                failed > 0 && added > 0 -> "${count(added, "photo")} added, but $failed couldn’t be saved"
+                failed == 1 -> "That photo couldn’t be saved. Try again."
+                failed > 1 -> "Those photos couldn’t be saved. Try again."
                 added > 0 -> "${count(added, "photo")} added"
                 access.status == CameraStatus.NotAllowed -> "Shedload needs the camera to take photos. They stay on this phone."
                 access.status == CameraStatus.Missing -> "This phone’s camera can’t be used here"
@@ -137,7 +149,6 @@ fun TakePhotosScreen(
         }
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
             if (pick != null) QuietButton("Choose photos", pick, Modifier.weight(1f).fillMaxHeight())
-            // Closing the camera cancels a photo that is still being taken.
             QuietButton("Done", onDone, Modifier.weight(1f).fillMaxHeight(), enabled = !taking)
         }
     }

@@ -178,10 +178,8 @@ class ShedloadModel(
     fun startPlace(errand: Errand? = null, name: String = "") =
         navigator.arrive(Screen.NewBox(code = null, errand = errand, name = name))
 
-    fun createBox(form: Screen.NewBox, name: String, keptIn: KeptIn) = once("make ${form.code}") {
-        // The form can still be tapped while it fades away, after the box was made.
-        fun isOpen() = navigator.current.let { it is Screen.NewBox && it.code == form.code }
-        if (!isOpen()) return@once Job().apply { complete() }
+    fun createBox(form: Screen.NewBox, name: String, keptIn: KeptIn) = once(making(form)) {
+        if (!isOpen(form)) return@once Job().apply { complete() }
         save({
             createBox(
                 code = form.code,
@@ -191,7 +189,7 @@ class ShedloadModel(
                 photos = form.photos,
             )
         }) { boxId ->
-            if (!isOpen()) return@save
+            if (!isOpen(form)) return@save
             if (boxId == null) {
                 say("Box ${form.code} already exists")
             } else {
@@ -201,10 +199,17 @@ class ShedloadModel(
         }
     }
 
+    private fun making(form: Screen.NewBox) = "make ${form.code}"
+
+    /** A form can still be tapped while it fades away, after the box was made. */
+    private fun isOpen(form: Screen.NewBox) = navigator.current.let { it is Screen.NewBox && it.code == form.code }
+
     /** Leaves the form, and the photos taken for a box that will never exist. */
     fun abandon(form: Screen.NewBox) {
+        if (!isOpen(form)) return
         navigator.back()
-        discard(form.photos)
+        // A box that is being made this very moment does exist, and the photos are its own.
+        if (!isBusy(making(form))) discard(form.photos)
     }
 
     private fun discard(photos: List<StoredPhoto>) {
@@ -264,18 +269,19 @@ class ShedloadModel(
         savingPhotos++
         // Undispatched, so that photos taken one after another also queue up in that order.
         app.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            runCatching { app.addPhotos(photos, owner) { done.trySend(it) } }.onFailure {
-                it.printStackTrace()
-                done.trySend(null)
-            }
+            app.addPhotos(photos, owner) { done.trySend(it) }
             done.close()
         }
         viewModelScope.launch {
+            var failed = 0
             for (stored in done) {
+                if (stored == null) failed++
                 if (stored != null && owner == null && !navigator.addToNewBox(stored)) discard(listOf(stored))
                 onSaved(stored)
             }
             savingPhotos--
+            // The camera page says so itself, if it is still there.
+            if (failed > 0 && navigator.current !is Screen.TakePhotos) say("${count(failed, "photo")} couldn’t be saved")
         }
     }
 
@@ -296,9 +302,11 @@ class ShedloadModel(
 
     /** Ignores a second tap while the first is still being saved. */
     private fun once(what: String, start: () -> Job): Job {
-        tapped?.let { (before, job) -> if (before == what && job.isActive) return job }
+        tapped?.let { (_, job) -> if (isBusy(what)) return job }
         return start().also { tapped = what to it }
     }
+
+    private fun isBusy(what: String) = tapped?.let { (before, job) -> before == what && job.isActive } == true
 
     private fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
         viewModelScope.launch {

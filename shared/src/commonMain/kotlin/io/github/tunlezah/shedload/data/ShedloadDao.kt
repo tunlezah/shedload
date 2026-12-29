@@ -38,8 +38,13 @@ interface ShedloadDao {
     suspend fun boxWithCode(code: String): BoxRow?
 
     /** Finds a place that isn't in anything, whatever its case. */
-    @Query("SELECT id FROM box WHERE code IS NULL AND parentId IS NULL AND name = :name COLLATE NOCASE LIMIT 1")
-    suspend fun outermostPlace(name: String): Long?
+    @Query(
+        """
+        SELECT id FROM box WHERE code IS NULL AND parentId IS NULL AND name = :name COLLATE NOCASE
+            AND id IS NOT :except LIMIT 1
+        """,
+    )
+    suspend fun outermostPlace(name: String, except: Long?): Long?
 
     @Insert
     suspend fun insertBox(box: BoxRow): Long
