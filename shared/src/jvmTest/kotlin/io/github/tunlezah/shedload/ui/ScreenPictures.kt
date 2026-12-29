@@ -80,18 +80,18 @@ class ScreenPictures {
         draw("shed-empty") { Box(emptyList(), emptyList(), shed) }
         draw("choose") { ChooseBoxScreen("Where to?", boxes, {}, {}, {}) }
         draw("choose-nothing") { ChooseBoxScreen("Kept in", emptyList(), {}, {}, {}, {}) }
-        draw("new-place") { NewBoxScreen(Screen.NewBox(code = null), true, boxes, {}, { _, _ -> }, {}) }
-        draw("edit-place") { EditBoxScreen(shed, boxes, { _, _, _ -> }, {}, {}) }
+        draw("new-place") { NewBoxScreen(Screen.NewBox(code = null), true, boxes, SnackbarHostState(), {}, { _, _ -> }, {}) }
+        draw("edit-place") { EditBoxScreen(shed, boxes, SnackbarHostState(), { _, _, _ -> }, {}, {}) }
         draw("scan-put-in") { Scan(CameraStatus.Allowed, ScanDecision.Nothing, Errand.PutInto(shed.label)) }
-        draw("new-box") { NewBoxScreen(Screen.NewBox("N1", errand = Errand.PutInto(shed.label), photos = photos), true, boxes, {}, { _, _ -> }, {}) }
-        draw("edit-box") { EditBoxScreen(box, boxes + summary(5, null, "Grey tool box", listOf(shedName), 1, 14, null), { _, _, _ -> }, {}, {}) }
+        draw("new-box") { NewBoxScreen(Screen.NewBox("N1", errand = Errand.PutInto(shed.label), photos = photos), true, boxes, SnackbarHostState(), {}, { _, _ -> }, {}) }
+        draw("edit-box") { EditBoxScreen(box, boxes + summary(5, null, "Grey tool box", listOf(shedName), 1, 14, null), SnackbarHostState(), { _, _, _ -> }, {}, {}) }
         draw("item") { ItemScreen(item, box, rows.take(1), history, {}, {}, {}, {}, {}, {}, {}) }
-        draw("edit-item") { EditItemScreen(item, {}, {}) }
+        draw("edit-item") { EditItemScreen(item, SnackbarHostState(), {}, {}) }
         draw("bin") { BinScreen(binned, messages, {}, {}) }
         draw("photo") { PhotoScreen(rows, 1, {}, {}, {}) }
-        draw("take-photos") { TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 2, false, {}, {}, {}) }
+        draw("take-photos") { TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 2, 0, {}, {}, {}) }
         draw("take-photos-sideways", sideways = true) {
-            TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 0, false, {}, {}, {})
+            TakePhotosScreen(remember { FakeCamera() }, remember { FakePhotoInput() }, 0, 0, {}, {}, {})
         }
         draw("scan-two") { Scan(CameraStatus.Allowed, twoStickers()) }
         draw("scan-sideways", sideways = true) { Scan(CameraStatus.Allowed, twoStickers()) }

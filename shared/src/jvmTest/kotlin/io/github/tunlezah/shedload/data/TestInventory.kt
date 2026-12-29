@@ -1,7 +1,9 @@
 package io.github.tunlezah.shedload.data
 
 import androidx.room3.Room
+import androidx.room3.executeSQL
 import androidx.room3.useReaderConnection
+import androidx.room3.useWriterConnection
 import io.github.tunlezah.shedload.photos.IncomingPhoto
 import io.github.tunlezah.shedload.photos.PhotoStore
 import kotlin.time.Clock
@@ -49,6 +51,21 @@ class TestInventory(private val directory: Path = newDirectory()) : AutoCloseabl
             var broken = 0
             while (rows.step()) broken++
             broken
+        }
+    }
+
+    /** What the connection that saves things has a setting at. */
+    suspend fun setting(name: String): String = database.useWriterConnection { connection ->
+        connection.usePrepared("PRAGMA $name") { row ->
+            row.step()
+            row.getText(0)
+        }
+    }
+
+    /** Makes every change to [table] fail, as a full phone would. */
+    suspend fun failToSave(table: String) = database.useWriterConnection { connection ->
+        for (change in listOf("INSERT", "UPDATE")) {
+            connection.executeSQL("CREATE TRIGGER full_$change BEFORE $change ON $table BEGIN SELECT RAISE(ABORT, 'full'); END")
         }
     }
 

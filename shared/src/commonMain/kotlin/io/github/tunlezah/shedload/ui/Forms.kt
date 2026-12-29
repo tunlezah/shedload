@@ -22,6 +22,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 fun FormPage(
     saveLabel: String,
     changed: Boolean,
+    messages: SnackbarHostState,
     onSave: () -> Unit,
     onBack: () -> Unit,
     canSave: Boolean = true,
@@ -62,6 +64,8 @@ fun FormPage(
                 TopRow(leave)
                 fields()
             }
+            // A save that failed leaves the page open, so this is where it has to say so.
+            Messages(messages)
             MainButton(
                 saveLabel,
                 onSave,

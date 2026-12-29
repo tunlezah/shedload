@@ -36,9 +36,14 @@ class Shedload(
     suspend fun addPhotos(incoming: List<IncomingPhoto>, owner: PhotoOwner?, onSaved: (StoredPhoto?) -> Unit) =
         oneAtATime.withLock {
             for (photo in incoming) {
-                val stored = photos.save(photo)
-                if (stored != null && owner != null) inventory.addPhotos(owner, listOf(stored))
-                onSaved(stored)
+                // Whatever goes wrong with one, the others still get their turn.
+                onSaved(runCatching { save(photo, owner) }.onFailure { it.printStackTrace() }.getOrNull())
             }
         }
+
+    private suspend fun save(photo: IncomingPhoto, owner: PhotoOwner?): StoredPhoto? {
+        val stored = photos.save(photo)
+        if (stored != null && owner != null) inventory.addPhotos(owner, listOf(stored))
+        return stored
+    }
 }
