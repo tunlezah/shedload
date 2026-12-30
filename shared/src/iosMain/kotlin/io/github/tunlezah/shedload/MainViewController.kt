@@ -41,6 +41,7 @@ private val shedload by lazy {
     Shedload(
         camera = NoCamera,
         photoInput = NoPhotoInput,
+        fileInput = { null },
         buzzer = {},
         inventory = inventory,
         photos = photos,

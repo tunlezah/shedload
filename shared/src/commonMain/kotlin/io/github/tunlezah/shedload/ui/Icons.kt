@@ -58,6 +58,8 @@ object Icons {
             "M9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z",
     )
 
+    val Import = icon("Import", "M19,9h-4V3H9v6H5l7,7 7,-7z M5,18v2h14v-2H5z")
+
     /** An arrow into a tray, and one out of it: a copy goes out and can come back. */
     val Backup = icon("Backup", "M8,3L3,8h3.5v7h3V8H13L8,3z M16,15l5,-5h-3.5V3h-3v7H11L16,15z M4,18v2h16v-2H4z")
 

@@ -8,6 +8,7 @@ import io.github.tunlezah.shedload.photos.PhotoStore
 import io.github.tunlezah.shedload.photos.StoredPhoto
 import io.github.tunlezah.shedload.platform.BackupPicker
 import io.github.tunlezah.shedload.platform.Buzzer
+import io.github.tunlezah.shedload.platform.FileInput
 import io.github.tunlezah.shedload.platform.PhotoInput
 import io.github.tunlezah.shedload.platform.ScanCamera
 import kotlin.time.TimeSource
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 class Shedload(
     val camera: ScanCamera,
     val photoInput: PhotoInput,
+    val fileInput: FileInput,
     val buzzer: Buzzer,
     val inventory: Inventory,
     val photos: PhotoStore,

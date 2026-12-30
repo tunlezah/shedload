@@ -31,6 +31,7 @@ import io.github.tunlezah.shedload.ui.EditBoxScreen
 import io.github.tunlezah.shedload.ui.EditItemScreen
 import io.github.tunlezah.shedload.ui.FindScreen
 import io.github.tunlezah.shedload.ui.HomeScreen
+import io.github.tunlezah.shedload.ui.ImportScreen
 import io.github.tunlezah.shedload.ui.ItemScreen
 import io.github.tunlezah.shedload.ui.LocalPhotoMotion
 import io.github.tunlezah.shedload.ui.LocalPhotoStore
@@ -90,6 +91,7 @@ private fun screens(
             onOpen = { model.openBox(it.id) },
             onAddPlace = model::startPlace,
             onFind = { navigator.open(Screen.Find) },
+            onImport = model::startImport,
             onBin = { navigator.open(Screen.Bin) },
             onBackup = model::openBackupPage,
         )
@@ -247,6 +249,17 @@ private fun screens(
             startId = screen.startId,
             onCover = (screen.owner as? PhotoOwner.Box)?.let { box -> { model.setCover(box.id, it.id) } },
             onDelete = { model.deletePhoto(it.id, isLast = photos.size == 1) },
+            onBack = navigator::back,
+        )
+    }
+
+    entry<Screen.Import> {
+        ImportScreen(
+            input = app.fileInput,
+            state = model.importing,
+            messages = model.messages,
+            onPicked = model::readFile,
+            onImport = model::importFile,
             onBack = navigator::back,
         )
     }

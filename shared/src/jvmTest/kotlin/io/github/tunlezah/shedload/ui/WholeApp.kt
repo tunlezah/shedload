@@ -46,6 +46,7 @@ class WholeApp : AutoCloseable {
     private val clock = TestTimeSource()
     val camera = FakeCamera()
     val photoInput = FakePhotoInput()
+    val fileInput = FakeFileInput()
     val backupPicker = FakeBackupPicker()
     var buzzes = 0
         private set
@@ -65,6 +66,7 @@ class WholeApp : AutoCloseable {
     private val shedload = Shedload(
         camera = camera,
         photoInput = photoInput,
+        fileInput = fileInput,
         buzzer = { buzzes++ },
         inventory = store.inventory,
         photos = store.photos,

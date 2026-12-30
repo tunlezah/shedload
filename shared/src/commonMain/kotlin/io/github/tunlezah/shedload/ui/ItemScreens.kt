@@ -115,6 +115,8 @@ private fun HistoryEntry.describe(): String {
         ItemAction.Edited -> "Edited"
         ItemAction.Removed -> "Removed from $from"
         ItemAction.Restored -> "Restored to $to"
+        ItemAction.MovedByFile -> "Moved from $from to $to by an import"
+        ItemAction.EditedByFile -> "Updated by an import"
     }
 }
 

@@ -59,6 +59,9 @@ sealed interface Screen {
     data object Find : Screen
 
     @Serializable
+    data object Import : Screen
+
+    @Serializable
     data object Bin : Screen
 
     @Serializable

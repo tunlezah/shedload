@@ -27,6 +27,7 @@ fun androidShedload(context: Context): Shedload {
     return Shedload(
         camera = CameraXScanCamera(),
         photoInput = AndroidPhotoInput(),
+        fileInput = AndroidFileInput(),
         buzzer = { vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)) },
         inventory = inventory,
         photos = photos,
