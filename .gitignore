@@ -9,3 +9,4 @@ xcuserdata/
 *.xcuserstate
 *.jks
 *.keystore
+node_modules/

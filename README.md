@@ -62,6 +62,30 @@ survives a lost phone or an uninstalled app.**
 A backup isn't encrypted, so anyone who has the file can see what is in it. Any computer can open it:
 `inventory.json` has the inventory, `photos` has the pictures, and `sha256sum -c checksums.txt` checks them.
 
+## The web app for iPhone
+
+`web` is Shedload as a web page, for using it on an iPhone or iPad until the iPhone app can be installed. It
+has boxes, places, photos, scanning, search, import, and backup and restore, and it works offline.
+
+**Turn it on once:** on GitHub, open Settings, then Pages, and set Source to GitHub Actions. From then on, each
+push to the default branch that passes its tests is published at https://tunlezah.github.io/shedload/.
+
+**Put it on the phone:** open that address in Safari, tap Share, then Add to Home Screen, and open it from there.
+Do that before adding any boxes. Safari [deletes what a tab has stored](https://webkit.org/tracking-prevention/)
+after a week without a visit. An app on the Home Screen is exempt, but it can't see what the tab stored.
+
+- Everything stays on the phone, in the browser's own database. The page is public, but it holds only the app,
+  and its security policy lets it contact nothing but its own address.
+- **Deleting it from the Home Screen deletes its data**, so save backups. They are the same files as the Android
+  app's, so either one can restore the other's. That is also how to move everything to the iPhone app later.
+- iOS asks for the camera again each time the app is opened. If the camera won't start, take a photo of the
+  sticker instead.
+- "Where exactly, and notes" is the same thing as Notes in the Android app.
+
+The rules in `web/js` are copies of the Kotlin ones. When a table, a list or an import rule changes, change both.
+The tests in `web/test` read the Kotlin files and fail if the tables or lists differ. In `web`, `npm start` serves
+the app on this computer, `npm test` checks the rules, and `npm run journey` uses the app as a person would.
+
 ## Layout
 
 - `shared` – everything that isn't tied to one phone: sticker reader, scan logic and screens. The
@@ -71,6 +95,7 @@ A backup isn't encrypted, so anyone who has the file can see what is in it. Any 
 - `androidApp` – the Android app itself, for Android 12 and later.
 - `journeyTest` – starts, stops and restarts the installed app from the outside, as a person would.
 - `iosApp` – the iPhone app. It builds and starts, but can't scan yet.
+- `web` – the web app. It uses no framework and has no build step. `web/vendor` has the QR reader, zxing-wasm 3.1.9 (MIT), which holds zxing-cpp (Apache 2.0).
 - `tools` – the APK privacy check and the script that draws the test QR codes.
 
 ## Build and test
