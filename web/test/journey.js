@@ -214,7 +214,10 @@ try {
 
   step('a tab on an iPhone asks to be added to the Home Screen')
   await launch()
-  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false }))
+  // What Safari says in a tab on an iPhone. WebKit on a computer says that it has no touch screen.
+  await page.addInitScript(() => Object.defineProperties(navigator, {
+    standalone: { get: () => false }, maxTouchPoints: { get: () => 5 },
+  }))
   await page.reload()
   await sees('Add Shedload to your Home Screen first')
   await picture('add-to-home-screen')
@@ -238,8 +241,11 @@ try {
     await context.close()
   }
 
+  // Taking a picture adds a style sheet, which the app's own rules refuse. WebKit reports each one.
+  const refused = problems.filter((text) => text.startsWith('Refused to apply a stylesheet'))
+  assert.ok(refused.length <= screens, `${refused.length} style sheets were refused`)
   // The refused file, and a computer without a camera, are reported on purpose.
-  assert.deepEqual(problems.filter((text) => !/not a ZIP file|UnusableBackup|device not found|no camera/.test(text)), [])
+  assert.deepEqual(problems.filter((text) => !/not a ZIP file|complete Shedload backup|Refused to apply a stylesheet|device not found|no camera/.test(text)), [])
   console.log(`Passed in ${engine}.`)
 } catch (e) {
   console.error(problems)
