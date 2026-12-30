@@ -1,5 +1,6 @@
 package io.github.tunlezah.shedload.backup
 
+import io.github.tunlezah.shedload.data.BoxLookup
 import io.github.tunlezah.shedload.data.BoxRow
 import io.github.tunlezah.shedload.data.Everything
 import io.github.tunlezah.shedload.data.KeptIn
@@ -325,6 +326,21 @@ class BackupTest {
         moveToNewPhone()
         val expected = File("src/jvmTest/resources/backup-format-1.txt").readText()
         assertEquals(expected, newPhone.everyRow().entries.joinToString("\n") { (table, rows) -> "$table\n" + rows.joinToString("\n") })
+    }
+
+    /** The web app writes backups too. This one comes from web/test/backup.test.js, with one photo file missing. */
+    @Test
+    fun aBackupFromTheWebAppOpens() = runBlocking {
+        file.content = File("src/jvmTest/resources/backup-format-1-web.zip").readBytes().toByteString()
+        val made = newPhone.backups.open(file).contents
+        assertEquals(1, made.missing.size)
+        moveToNewPhone()
+        val restored = newPhone.inventory.everything()
+        fun withoutFileNames(all: Everything) = all.copy(photos = all.photos.map { it.copy(fileName = "") })
+        assertTrue(withoutFileNames(made.inventory).isSameAs(withoutFileNames(restored)))
+        val box = restored.boxes.single { it.code == "N1" }
+        assertEquals("Top shelf, left", box.notes)
+        assertEquals(BoxLookup.Found(box.id), newPhone.inventory.find(StickerReader.read(TestStickers.n1.bytes)))
     }
 
     @Test

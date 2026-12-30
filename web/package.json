@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node test/serve.js",
+    "test": "node --test test/*.test.js",
+    "journey": "node test/journey.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
